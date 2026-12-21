@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToF 測試｜水洗黑板清潔機器人</title>
+<style>
+  :root { --ink:#172823; --muted:#52655d; --line:#d7e0db; --green:#21654f; --red:#a5212a; --amber:#8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f2f5f3; color:var(--ink); font-family:"Microsoft JhengHei",system-ui,sans-serif; line-height:1.5; }
+  main { width:min(860px, calc(100% - 32px)); margin:0 auto; padding:20px 0 40px; }
+  h1 { margin:0 0 4px; font-size:1.7rem; }
+  .sub { margin:0 0 16px; color:var(--muted); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+  label { display:grid; gap:3px; font-size:.875rem; color:var(--muted); flex:1 1 320px; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+  button { font:inherit; font-weight:700; min-height:42px; padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
+  button.primary { background:var(--green); color:#fff; border-color:var(--green); }
+  button.stop { background:var(--red); color:#fff; border-color:var(--red); }
+  button:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+  .tof { border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .tof h2 { margin:0; font-size:.9rem; color:var(--muted); font-weight:600; }
+  .mm { margin:4px 0 6px; font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .mm.off { color:#9aaba4; font-size:1.1rem; }
+  .mm.near { color:var(--red); }
+  .bar { height:8px; background:#edf1ef; border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--green); border-radius:4px; }
+  .tof.near .bar i { background:var(--red); }
+  .note { color:var(--muted); font-size:.875rem; margin:8px 0 0; }
+  .warn { color:var(--amber); }
+  .err { color:var(--red); font-weight:700; }
+  dl { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px 12px; margin:0; }
+  dt { color:var(--muted); font-size:.8rem; } dd { margin:0; font-weight:700; }
+  #log { margin:0; padding:0; list-style:none; font-size:.85rem; max-height:200px; overflow:auto; }
+  #log li { padding:3px 0; border-bottom:1px solid #edf1ef; }
+  @media (max-width:640px) { .grid, dl { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ToF 測試</h1>
+  <p class="sub">只開啟 ToF 感測器並顯示距離，<b>馬達與水泵不會動</b>。請用 Chrome 開啟。</p>
+
+  <section class="card" id="connectCard">
+    <div class="row">
+      <label>BLE 操控金鑰（64 碼）<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <button class="primary" id="connect">連線到 Pico</button>
+      <button id="disconnect" disabled>中斷連線</button>
+    </div>
+    <p class="note" id="linkState">未連線</p>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <button class="primary" id="prepare" disabled>開啟 ToF（準備感測器）</button>
+      <button class="stop" id="stop" disabled>停止（送零）</button>
+    </div>
+    <p class="note">按「開啟 ToF」後，Pico 會初始化感測器並每 40 ms 讀一次距離。舊版韌體（pico_ble_tof_timed_20261216.uf2）只開前方 GP13；新版 Z 字韌體會嘗試開四顆，失敗的方向顯示「未啟用」。</p>
+    <p class="note" id="prepMsg"></p>
+  </section>
+
+  <section class="card">
+    <div class="grid" id="tofs"></div>
+    <p class="note">紅色代表 ≤ 12 cm（到邊門檻）。「超出量程」代表通訊正常但前方約 2 m 內沒有目標。</p>
+  </section>
+
+  <section class="card">
+    <dl>
+      <div><dt>感測器</dt><dd id="sPrepared">—</dd></div>
+      <div><dt>急停</dt><dd id="sEstop">—</dd></div>
+      <div><dt>停止寫入</dt><dd id="sStop">—</dd></div>
+      <div><dt>更新</dt><dd id="sAge">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="card"><ul id="log"></ul></section>
+</main>
+<script>
+"use strict";
+// 協定與網頁控制台 app/pico/auto-ble-client.ts 相同：特徵 05 挑戰碼、06 簽章指令、07 狀態。
+const SERVICE = "371cef90-5eb8-476b-b3f3-0e52e54deaa0";
+const CH = (n) => `371cef90-5eb8-476b-b3f3-0e52e54dea0${n}`;
+const OP = { prepare: 1, heartbeat: 5, stop: 6 };
+const NAMES = ["前方（GP13）", "後方（GP10）", "左側（GP11）", "右側（GP12）"];
+const FAR = 0xffff, TRIGGER = 120;
+const ERR_DETAIL = ["", "四條 XSHUT 拉低後 0x29 仍有回應（匯流排可能被壓住）", "目標位址已有回應", "GP13 釋放後仍為低電位",
+  "0x29 未回覆識別碼（檢查供電與 SDA／SCL）", "晶片識別碼不符", "寫入新位址失敗", "新位址驗證未通過", "新位址最後複查未通過"];
+
+const $ = (id) => document.getElementById(id);
+let device = null, gatt = null, chChallenge, chControl, chStatus, key = null, timer = null, busy = false, lastOk = 0;
+
+function log(text, cls = "") {
+  const li = document.createElement("li");
+  li.textContent = `${new Date().toLocaleTimeString("zh-TW", { hour12: false })} ${text}`;
+  if (cls) li.className = cls;
+  $("log").prepend(li);
+}
+
+$("tofs").innerHTML = NAMES.map((n, i) =>
+  `<div class="tof" id="t${i}"><h2>${n}</h2><p class="mm off" id="m${i}">—</p><div class="bar"><i id="b${i}" style="width:0"></i></div></div>`).join("");
+
+function decode(v) {
+  if (v.byteLength < 9) throw new Error("不支援的狀態封包");
+  const f = v.getUint8(1), full = v.byteLength >= 21 && v.getUint8(0) === 4;
+  return {
+    prepared: !!(f & 1), active: !!(f & 2), stopAck: !!(f & 4), estop: !!(f & 8), busy: !!(f & 64),
+    sequence: v.getUint8(4), accepted: v.getUint8(5) === 1,
+    tof: full ? [0, 1, 2, 3].map((i) => v.getUint16(11 + 2 * i, true)) : [v.getUint16(7, true), 0, 0, 0],
+    mask: full ? v.getUint8(19) : 1, errIndex: full ? v.getUint8(20) : 0,
+    diag: v.byteLength >= 11 ? v.getUint8(9) : 0, diagStatus: v.byteLength >= 11 ? v.getUint8(10) : 0,
+  };
+}
+
+function render(s) {
+  s.tof.forEach((mm, i) => {
+    const on = !!(s.mask & (1 << i)) && s.prepared;
+    const el = $(`m${i}`), box = $(`t${i}`), bar = $(`b${i}`);
+    const near = on && mm && mm !== FAR && mm <= TRIGGER;
+    el.className = "mm" + (!on ? " off" : near ? " near" : "");
+    box.className = "tof" + (near ? " near" : "");
+    el.textContent = !on ? "未啟用" : mm === FAR ? "超出量程" : mm ? `${mm} mm` : "尚無讀值";
+    bar.style.width = !on || !mm ? "0" : `${Math.min(100, ((mm === FAR ? 2000 : mm) / 2000) * 100)}%`;
+  });
+  $("sPrepared").textContent = s.busy ? "初始化中…" : s.prepared ? "已開啟" : "未開啟";
+  $("sEstop").textContent = s.estop ? "鎖定" : "放開";
+  $("sStop").textContent = s.stopAck ? "已確認" : "未確認";
+  $("prepare").disabled = busy || s.active || s.estop;
+  if (s.errIndex) $("prepMsg").innerHTML = `<span class="err">${NAMES[s.errIndex - 1]} ToF 準備失敗${s.diag === 2 ? "：" + (ERR_DETAIL[s.diagStatus] || "位址檢查未通過") : "：初始化失敗"}</span>`;
+}
+
+async function sign(op, arg) {
+  const nonce = new Uint8Array((await chChallenge.readValue()).buffer.slice(0, 16));
+  const msg = new Uint8Array(18); msg.set(nonce); msg.set([op, arg], 16);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const frame = new Uint8Array(18); frame.set([op, arg]); frame.set(mac.subarray(0, 16), 2);
+  return frame;
+}
+
+async function command(op, label) {
+  if (busy || !gatt) return false;
+  busy = true;
+  try {
+    const before = decode(await chStatus.readValue());
+    await chControl.writeValueWithResponse(await sign(op, 1));
+    const deadline = performance.now() + 8000;  // 開啟四顆 ToF 可能需要數秒。
+    while (performance.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 60));
+      const s = decode(await chStatus.readValue());
+      if (s.sequence === ((before.sequence + 1) & 255)) {
+        render(s);
+        log(`${label}：${s.accepted ? "Pico 已接受" : "Pico 拒絕"}`, s.accepted ? "" : "warn");
+        return s.accepted;
+      }
+    }
+    log(`${label}：未收到 Pico 回覆`, "err");
+    return false;
+  } catch (e) {
+    log(`${label}失敗：${e.message}`, "err");
+    return false;
+  } finally {
+    busy = false;
+  }
+}
+
+async function poll() {
+  if (busy || !gatt?.connected) return;
+  busy = true;
+  try {
+    render(decode(await chStatus.readValue()));
+    lastOk = performance.now();
+  } catch (e) {
+    log(`讀取狀態失敗：${e.message}`, "warn");
+  } finally {
+    busy = false;
+  }
+}
+
+function setConnected(on, text) {
+  $("linkState").textContent = text;
+  $("connect").disabled = on;
+  $("disconnect").disabled = !on;
+  $("stop").disabled = !on;
+  $("prepare").disabled = !on;
+  if (!on) { clearInterval(timer); timer = null; }
+}
+
+$("connect").onclick = async () => {
+  const hex = $("key").value.trim();
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return log("請輸入 64 碼 BLE 操控金鑰", "warn");
+  if (!navigator.bluetooth) return log("這個瀏覽器不支援 Web Bluetooth，請用電腦版 Chrome 開啟", "err");
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    const raw = Uint8Array.from(hex.match(/../g), (p) => parseInt(p, 16));
+    key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    raw.fill(0);
+    $("key").value = "";
+    setConnected(false, "連線中…");
+    gatt = await device.gatt.connect();
+    const svc = await gatt.getPrimaryService(SERVICE);
+    [chChallenge, chControl, chStatus] = await Promise.all([5, 6, 7].map((n) => svc.getCharacteristic(CH(n))));
+    device.addEventListener("gattserverdisconnected", () => { setConnected(false, "Pico 藍牙已斷線"); log("Pico 藍牙已斷線", "warn"); }, { once: true });
+    await chControl.writeValueWithResponse(await sign(OP.heartbeat, 1));  // 驗證金鑰，不會移動。
+    setConnected(true, `已連線：${device.name || "Pico"}`);
+    log("已連線", "");
+    await poll();
+    timer = setInterval(() => {
+      void poll();
+      $("sAge").textContent = lastOk ? `${((performance.now() - lastOk) / 1000).toFixed(1)} 秒前` : "—";
+    }, 200);
+  } catch (e) {
+    setConnected(false, "未連線");
+    log(`連線失敗：${e.message}`, "err");
+    gatt?.disconnect();
+  }
+};
+
+$("disconnect").onclick = () => { gatt?.disconnect(); key = null; setConnected(false, "已中斷連線"); };
+$("prepare").onclick = async () => {
+  $("prepMsg").textContent = "初始化 ToF 中…";
+  const ok = await command(OP.prepare, "開啟 ToF");
+  if (ok) $("prepMsg").textContent = "ToF 已開啟。用手或紙板在各方向前 5～50 cm 移動，距離應跟著變化。";
+};
+$("stop").onclick = () => void command(OP.stop, "停止");
+</script>
+</body>
+</html>
