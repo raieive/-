@@ -1,0 +1,5 @@
+#pragma once
+
+constexpr unsigned local_start_gpio = @CLEANER_LOCAL_START_GPIO@;
+constexpr char local_plan[] = "@CLEANER_LOCAL_PLAN@";
+constexpr auto first_local_turn = cleaner::TurnCommand::@CLEANER_LOCAL_FIRST_TURN@;

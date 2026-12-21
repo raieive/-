@@ -1,0 +1,20 @@
+{
+  "configurations": [
+    {
+      "name": "Pico W (ToF + timed)",
+      "compilerPath": "",
+      "intelliSenseMode": "windows-gcc-arm",
+      "cStandard": "c11",
+      "cppStandard": "c++17",
+      "includePath": [
+        "${workspaceFolder}/pico_motor_bench/pico_motor_bench/**"
+      ],
+      "defines": [
+        "CLEANER_BLE_AUTO",
+        "CLEANER_TIMED_MODE",
+        "CLEANER_BLE_STATUS_EMBEDDED"
+      ]
+    }
+  ],
+  "version": 4
+}

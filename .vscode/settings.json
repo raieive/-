@@ -1,0 +1,7 @@
+{
+  // 這個資料夾沒有 Pico SDK、../common、../vendor，Windows 端也沒有 C++ 編譯器，
+  // 實際建置在 WSL 進行。這裡只做閱讀與跳轉：關閉找不到標頭的錯誤提示，改用標籤解析。
+  "C_Cpp.errorSquiggles": "disabled",
+  "C_Cpp.intelliSenseEngineFallback": "enabled",
+  "C_Cpp.default.compilerPath": ""
+}
