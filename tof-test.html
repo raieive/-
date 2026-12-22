@@ -41,11 +41,11 @@
 <body>
 <main>
   <h1>ToF 測試</h1>
-  <p class="sub">只開啟 ToF 感測器並顯示距離，<b>馬達與水泵不會動</b>。請用 Chrome 開啟。</p>
+  <p class="sub">此頁只傳送感測器準備、心跳與停止指令。<b>請先隔離馬達與水泵動力</b>，再用 Chrome 開啟。</p>
 
   <section class="card" id="connectCard">
     <div class="row">
-      <label>BLE 操控金鑰（64 碼）<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <label>選擇配對檔（ble-auto-key.bin）<input id="key" type="file" accept=".bin"></label>
       <button class="primary" id="connect">連線到 Pico</button>
       <button id="disconnect" disabled>中斷連線</button>
     </div>
@@ -126,7 +126,8 @@ function render(s) {
   $("sPrepared").textContent = s.busy ? "初始化中…" : s.prepared ? "已開啟" : "未開啟";
   $("sEstop").textContent = s.estop ? "鎖定" : "放開";
   $("sStop").textContent = s.stopAck ? "已確認" : "未確認";
-  $("prepare").disabled = busy || s.active || s.estop;
+  // render 只在讀取完成後執行，此刻 busy 仍為 true。以裝置狀態判定能否準備。
+  $("prepare").disabled = !gatt?.connected || s.busy || s.active || s.estop;
   if (s.errIndex) $("prepMsg").innerHTML = `<span class="err">${NAMES[s.errIndex - 1]} ToF 準備失敗${s.diag === 2 ? "：" + (ERR_DETAIL[s.diagStatus] || "位址檢查未通過") : "：初始化失敗"}</span>`;
 }
 
@@ -187,12 +188,12 @@ function setConnected(on, text) {
 }
 
 $("connect").onclick = async () => {
-  const hex = $("key").value.trim();
-  if (!/^[0-9a-f]{64}$/i.test(hex)) return log("請輸入 64 碼 BLE 操控金鑰", "warn");
+  const file = $("key").files[0];
+  if (file?.size !== 32) return log("請選擇與韌體相符的 32 位元組配對檔", "warn");
   if (!navigator.bluetooth) return log("這個瀏覽器不支援 Web Bluetooth，請用電腦版 Chrome 開啟", "err");
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-    const raw = Uint8Array.from(hex.match(/../g), (p) => parseInt(p, 16));
+    const raw = new Uint8Array(await file.arrayBuffer());
     key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     raw.fill(0);
     $("key").value = "";

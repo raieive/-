@@ -128,7 +128,10 @@ elseif(CLEANER_AUTO_BLE_STATUS AND PICO_BOARD STREQUAL "pico_w")
     message(WARNING "Pico SDK Bluetooth support missing; building pico_auto_cleaner with USB only")
   endif()
 endif()
-target_compile_options(pico_auto_cleaner PRIVATE -Wall -Wextra)
+# Pico SDK 以 INTERFACE_SOURCES 加入 BTstack 等第三方原始碼。
+# 專案的嚴格警告政策只套用於自有程式，第三方程式沿用 SDK 的編譯旗標。
+set_property(SOURCE auto_main.cpp ../pico_ble_status/main.cpp ../pico_ble_status/auto_ble.cpp
+             APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror)
 # 自動任務狀態超過一個 CDC 封包，允許短暫等候下一個封包，避免回報截斷。
 target_compile_definitions(pico_auto_cleaner PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=20000)
 pico_enable_stdio_usb(pico_auto_cleaner 1)

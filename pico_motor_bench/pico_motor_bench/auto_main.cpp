@@ -1179,11 +1179,11 @@ uint8_t address_detail(std::string_view reason) {
   return static_cast<uint8_t>(detail);
 }
 
-// 準備：送零確認後，只初始化 GP13 前方 ToF（不需 IMU、編碼器或校正計畫）。
-// 規格只用前方判斷停車，後、左、右三顆維持 XSHUT 拉低，不會卡住準備。
+// 準備：送零確認後嘗試四向測距。前方必須成功，其他方向失敗會排除後重試。
 // 失敗時把失敗方向與階段寫入 BLE 診斷欄位，網頁「四向 ToF」下方會顯示原因。
 bool prepare_timed() {
   locked_origin.reset();
+  prepared = false;
   stop_outputs();
   if (!stop_ack || !button_released()) return false;
   if (diagnostic_tof_mask) clear_tof_diagnostics();
@@ -1242,6 +1242,7 @@ bool prepare_timed() {
 // 並等待第一筆新讀值。成功回傳 true，讓任務從原階段繼續。
 bool recover_front_tof() {
   stop_outputs();
+  if (!stop_ack || latched_input || !button_released()) return false;
   shutdown_tof();
   recover_sensor_bus();
   timed_tof_mask = 1;  // 恢復只重新開啟前方；其他方向停止回報，直到下次「準備」。
@@ -1311,20 +1312,20 @@ void run_cycle_timed() {
   }
   unsigned front = timed_front_mm(now);
   if (!front) {
-    // 先停車，最多自動恢復 3 次；恢復期間不送心跳也不會超過 1 秒期限。
+    // 先停車，最多自動恢復 3 次。恢復期間仍沿用實際收到的心跳期限。
     if (tof_recoveries >= 3) {
       finish("tof_fault");
       return;
     }
     ++tof_recoveries;
     if (!recover_front_tof()) {
-      finish("tof_recovery_failed");
+      finish(!stop_ack ? "motor_stop_unconfirmed" :
+             (!button_released() || latched_input) ? "estop" : "tof_recovery_failed");
       return;
     }
-    now = now_ms();
-    front = timed_front_mm(now);
-    // 恢復期間主迴圈未輪詢 BLE；連線仍在時重設心跳期限，避免誤判逾時。真正斷線仍由斷線事件處理。
-    if (auto_ble_connected()) last_heartbeat = now;
+    // 保持零輸出，先回主迴圈處理待收的急停／斷線。下個週期重新檢查聯鎖，
+    // 不得僅憑 GATT 尚連線就替控制端延長心跳。
+    return;
   }
   // 左右 ToF 只用於第一次到邊時選擇轉向；未啟用或沒有新鮮讀值時傳 0，任務改用「先右轉、擋住再掉頭」。
   const auto side_mm = [&](unsigned index) {
@@ -1384,7 +1385,7 @@ void service_bluetooth() {
   if (auto_ble_interrupted()) {
     heartbeat_seen = false;
     if (diagnostic_tof_mask) clear_tof_diagnostics();
-    if (active || locked_origin) finish("link_lost");
+    if (active || locked_origin || calib_driving) finish("link_lost");
   }
   const auto command = auto_ble_take_command();
   const auto op = command.op;

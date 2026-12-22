@@ -1,2 +1,13 @@
 web-hmi (2)/
 *.uf2
+*.bin
+*.elf
+*.hex
+*.map
+ble_m1_key.h
+ble-auto-key.*
+private/
+build*/
+outputs/
+__pycache__/
+水洗黑板機器人_韌體與網頁_組內交接/

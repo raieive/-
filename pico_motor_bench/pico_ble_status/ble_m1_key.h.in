@@ -1,0 +1,2 @@
+#pragma once
+inline constexpr unsigned char ble_m1_key[] = { @ble_key_bytes@ };
