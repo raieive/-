@@ -1,0 +1,10 @@
+# Run one Pico command through the gateway; returns once the Pico accepted or rejected it.
+# action: prepare, lock_origin, start (arg = max lanes 1-64), resume, stop, estop, reset,
+#         set_turn90 / set_shift (arg x 20 ms), set_duty (10-100 %), set_segment (arg x 100 ms),
+#         calib_turn_right / calib_turn_left (arg x 20 ms), calib_drive (arg x 100 ms)
+# start and resume are refused unless an operator heartbeat is arriving on /cleaner/heartbeat.
+string action
+uint8 arg 1
+---
+bool accepted
+string message

@@ -1,0 +1,94 @@
+# ROS 2 橋接（B 方案）
+
+讓 ROS 2 能監看與控制 Pico W 黑板清潔機器人。**Pico 韌體完全不用改**（不使用 micro-ROS），沿用現有的簽章 BLE 協定與 Pico 端的安全機制。
+
+不想用 ROS 時，直接回到備份：兩個倉庫的標籤 `pre-ros2-2026-12-24`（或分支 `pre-ros2`）就是只用網頁＋藍牙的版本，對應已驗證的 `pico_ble_zigzag_04a2ee7.uf2`。
+
+## 架構
+
+```
+            Windows                                   WSL Ubuntu 24.04（ROS 2 Jazzy）
+┌─────────────────────────────┐   TCP 8770    ┌─────────────────────────────────────────┐
+│ gateway/cleaner_gateway.py  │◀────────────▶│ cleaner_bridge 節點                       │
+│  · bleak 連 Pico（BLE）      │  JSON 一行一筆 │  · /cleaner/status、/cleaner/tof/*       │
+│  · 金鑰只在這裡，負責簽章     │              │  · /cleaner/command 服務                 │
+│  · 確認 Pico 是否接受指令     │              │  · 訂閱 /cleaner/heartbeat（操作者在場）  │
+└──────────────▲──────────────┘              │  · rosbridge ws://localhost:9090（網頁）  │
+               │ BLE                          └─────────────────────────────────────────┘
+          Pico W（不用改）
+```
+
+WSL 2 無法直接使用筆電的藍牙，所以藍牙這一段放在 Windows 端。Windows 的 `127.0.0.1` 會自動轉送到 WSL 的連接埠。
+
+## 安全規則（任何一層掛掉，Pico 都會停）
+
+| 狀況 | 結果 | 由誰保證 |
+|---|---|---|
+| 沒有操作者心跳（`/cleaner/heartbeat` 超過 0.6 秒沒更新）時要求開始／繼續 | 拒絕 | 橋接節點 |
+| 行駛中操作者心跳中斷 | 橋接節點立刻送停止（測試約 0.6～0.75 秒停下） | 橋接節點 |
+| ROS 端或 WSL 當掉 | 閘道偵測到斷線，送停止；就算閘道也掛了，Pico 1 秒收不到心跳也會自己停 | 閘道＋韌體 |
+| 藍牙斷線 | Pico 以 link_lost 停車；閘道自動重連，**重連後不會自動繼續** | 韌體 |
+| 停止／急停時連線忙碌超過 0.3 秒 | 閘道直接斷開藍牙，讓 Pico 停車 | 閘道＋韌體 |
+| 參數超出範圍（例如開始 0 行） | 在閘道就擋下，不送到 Pico | 閘道 |
+
+閘道從不自行產生心跳，心跳一定來自 ROS 端的操作者，所以「沒有人在看」時機器人一定會停。**實體急停 GP14 目前在實機上沒有作用，修好並實測前不要讓機器人上黑板行駛。**
+
+## ROS 介面
+
+| 名稱 | 類型 | 說明 |
+|---|---|---|
+| `/cleaner/status` | `cleaner_interfaces/CleanerStatus` | 連線、階段、行數、四向 ToF、電池、停止原因、操作者是否在場（約 6 Hz） |
+| `/cleaner/tof/front`、`back`、`left`、`right` | `sensor_msgs/Range` | 公尺；超出量程 `+inf`，沒有讀值 `nan`（REP 117） |
+| `/cleaner/status_raw`、`/cleaner/calibration_raw` | `std_msgs/UInt8MultiArray` | 原始特徵值 07／08，網頁可直接用現有的解碼程式 |
+| `/cleaner/heartbeat` | `std_msgs/Empty`（訂閱） | 操作者每秒至少發 4 次；停發就停車 |
+| `/cleaner/command` | `cleaner_interfaces/CleanerCommand` | `prepare`、`lock_origin`、`start`（arg＝最多行數）、`resume`、`stop`、`estop`、`reset`、`set_turn90`、`set_shift`、`set_duty` 等 |
+
+範例（WSL）：
+
+```bash
+ros2 topic pub -r 5 /cleaner/heartbeat std_msgs/msg/Empty {}        # 另開一個終端，保持執行
+ros2 service call /cleaner/command cleaner_interfaces/srv/CleanerCommand "{action: prepare}"
+ros2 service call /cleaner/command cleaner_interfaces/srv/CleanerCommand "{action: lock_origin}"
+ros2 service call /cleaner/command cleaner_interfaces/srv/CleanerCommand "{action: start, arg: 64}"
+ros2 topic echo /cleaner/status
+ros2 service call /cleaner/command cleaner_interfaces/srv/CleanerCommand "{action: estop}"
+```
+
+## 使用步驟
+
+1. **WSL 安裝（一次）**：`bash ros2/setup_wsl.sh`。已經裝好 ROS 2 Jazzy 的電腦只會建置本工作區。
+2. **WSL 啟動橋接**：`source /opt/ros/jazzy/setup.bash && source ros2/install/setup.bash && ros2 launch cleaner_bridge bridge.launch.py`
+3. **Windows 啟動閘道**（Python 3.12＋`pip install bleak`，打開藍牙）：
+   - 實機：`python ros2\gateway\cleaner_gateway.py --key <與 UF2 配對的 ble-auto-key.bin>`
+   - 模擬：先 `node ros2\sim\fake-pico.mjs --key test.bin --port 8771 --speed 10`，再 `python ros2\gateway\cleaner_gateway.py --key test.bin --fake 127.0.0.1:8771`
+4. 如果 Windows 連不到 WSL 的 8770 或 9090：橋接加 `listen_host:=0.0.0.0` 參數，或在 `%UserProfile%\.wslconfig` 設定 `[wsl2] networkingMode=mirrored`。
+
+## 不用 ROS 的端對端測試
+
+```powershell
+python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
+```
+
+模擬 Pico（沿用網頁的 Z 字模擬，含挑戰碼與 HMAC 驗證）、閘道、橋接核心三者真的透過 TCP 串起來，由測試扮演 ROS 操作者。2026-12-24 結果 **18/18 通過**：協定簽章與防重放、無操作者拒絕開始、中央／貼邊／角落三種起點完整 Z 字、急停鎖定與解除、操作者心跳中斷停車、ROS 端斷線停車、藍牙斷線停車且不自動繼續、參數驗證、全程沒有簽章被拒。
+
+## 尚未完成
+
+- [ ] **ROS 2 本身還沒裝、`node.py` 還沒在 ROS 上跑過**。核心邏輯已測，但 rclpy 外殼、訊息定義、launch 檔只做過語法檢查，裝好後要先 `colcon build` 並用上面的範例指令驗證。
+- [ ] **閘道的 BLE 模式還沒接過真的 Pico**（模擬模式已測）。先用「只測距」等級的指令（`prepare`）在隔離動力下測。
+- [ ] **網頁改走 rosbridge**：藍牙同時只能連一個裝置，閘道連著時網頁不能直連。計畫是在 `use-cleaner-ble.ts` 加一種 Link：訂閱 `/cleaner/status_raw` 與 `/cleaner/calibration_raw` 用現有 `decodeStatus` 解碼，指令呼叫 `/cleaner/command`，心跳發布到 `/cleaner/heartbeat`。
+- [ ] 模擬 Pico 每次寫入後換新挑戰碼；實際韌體換挑戰碼的時機要對照 `auto_ble.cpp` 確認。
+- [ ] `cleaner_protocol.py` 與網頁 `auto-ble-client.ts` 是同一協定的兩份實作，改協定時兩邊都要改。
+
+## 檔案
+
+| 路徑 | 內容 |
+|---|---|
+| `gateway/cleaner_protocol.py` | 協定：簽章、狀態與校正封包解碼（與 `auto-ble-client.ts` 逐欄位對應） |
+| `gateway/cleaner_gateway.py` | Windows 閘道（BLE 或模擬） |
+| `src/cleaner_interfaces/` | `CleanerStatus.msg`、`CleanerCommand.srv` |
+| `src/cleaner_bridge/cleaner_bridge/core.py` | 橋接核心（不依賴 ROS，可單獨測試） |
+| `src/cleaner_bridge/cleaner_bridge/node.py` | ROS 2 節點外殼 |
+| `src/cleaner_bridge/launch/bridge.launch.py` | 啟動橋接與 rosbridge |
+| `sim/fake-pico.mjs` | 模擬 Pico（使用網頁庫 `app/pico/demo-link.ts`） |
+| `test/test_bridge_e2e.py` | 端對端測試 |
+| `setup_wsl.sh` | WSL 安裝與建置腳本 |
