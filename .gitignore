@@ -11,3 +11,8 @@ build*/
 outputs/
 __pycache__/
 水洗黑板機器人_韌體與網頁_組內交接/
+__pycache__/
+*.pyc
+ros2/build/
+ros2/install/
+ros2/log/
