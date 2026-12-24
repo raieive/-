@@ -16,6 +16,7 @@ import threading
 import time
 
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from sensor_msgs.msg import Range
@@ -44,8 +45,16 @@ class Checker(Node):
         self.create_subscription(UInt8MultiArray, "/cleaner/status_raw", lambda m: setattr(self, "raw_count", self.raw_count + 1), 10)
         self.create_subscription(Range, "/cleaner/tof/front", lambda m: setattr(self, "front", m), 10)
         self.hb = self.create_publisher(Empty, "/cleaner/heartbeat", 10)
-        self.create_timer(0.2, lambda: self.beat and self.hb.publish(Empty()))
+        # WSL can step wall time backwards. Measure operator intervals on the
+        # same steady time base as the bridge watchdog, still at 5 Hz.
+        self.create_timer(
+            0.2, self.publish_heartbeat, clock=Clock(clock_type=ClockType.STEADY_TIME)
+        )
         self.cli = self.create_client(CleanerCommand, "/cleaner/command")
+
+    def publish_heartbeat(self) -> None:
+        if self.beat:
+            self.hb.publish(Empty())
 
     def on_status(self, m: CleanerStatus):
         self.status = m

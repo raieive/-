@@ -73,6 +73,8 @@ python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
 
 ## 已知問題與對策
 
+- WSL 校時往回跳時，預設 ROS 計時器可能延遲。測試端曾量到兩次心跳相隔 1.568 秒，觸發保護停車。`ros_sim_check.py` 的模擬操作者改用 `STEADY_TIME` 每 0.2 秒發布一次。橋接端的 0.6 秒期限不變，閘道仍不得自送心跳。以 `run_ros_sim.ps1 -Rosbridge` 同時驗證完整路徑、心跳消失時的停車與無操作者時拒絕啟動。
+
 - WSL 在 Windows 端的 localhost 轉送會在 WSL 內程式還沒監聽時就先接受連線，造成「假連線」。閘道與橋接之間因此有 `welcome` 交握，閘道 2 秒內沒收到就重連。
 - rosbridge 會把 `uint8[]`（`/cleaner/status_raw`）轉成 base64 字串，網頁端要先解碼。
 - 橋接每秒至少發布一次 `/cleaner/status`，沒有閘道時 `link_state` 為 `no_gateway`。
