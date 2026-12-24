@@ -1,0 +1,124 @@
+# Codex 接續工作：ROS 2 橋接（B 方案）
+
+最後更新：2026-12-24。**請先讀完本檔，再讀 `ros2/README.md`。**後者寫的是架構、安全規則和 ROS 介面。
+
+## 背景（一段話）
+
+這是水洗黑板清潔機器人，主控是 Pico W，用 ToF 加時間控制走 Z 字路徑。原本是網頁直接用 Web Bluetooth 控制 Pico。團隊決定改走 **B 方案**：Pico 韌體不改，也不使用 micro-ROS；筆電上的 ROS 2 透過「Windows 藍牙閘道」來控制 Pico，目的是讓系統更容易擴充。
+
+這台筆電的環境是 Windows 11 加 WSL2，ROS 2 要裝在 WSL 的 Ubuntu 24.04 上，版本是 Jazzy。WSL2 不能直接使用筆電的藍牙，所以藍牙這一段（閘道）放在 Windows 端跑。
+
+## 倉庫與分支
+
+| 倉庫 | 本機路徑 | 工作分支 | 備份（不要改） |
+|---|---|---|---|
+| https://github.com/raieive/-（韌體＋`ros2/`） | `C:\Users\andre\Downloads\pico_ble_tof_timed_20261216` | `ros2-bridge` | 標籤 `pre-ros2-2026-12-24`、分支 `pre-ros2`、`main` |
+| https://github.com/raieive/-hmi（網頁） | `...\pico_ble_tof_timed_20261216\web-hmi (2)\web-hmi` | `ros2-bridge` | 標籤 `pre-ros2-2026-12-24`、分支 `pre-ros2`、`zigzag-console` |
+
+所有改動都提交到 `ros2-bridge`。**不要動 `main`、`zigzag-console`、`pre-ros2`，也不要動備份標籤。**
+
+## 絕對不能做的事
+
+1. **不可提交金鑰或 UF2。**`水洗黑板機器人_韌體與網頁_組內交接/zigzag-firmware/private/` 裡面的 `ble-auto-key.bin` 和 `pico_ble_zigzag.uf2` 已被 `.gitignore` 排除。測試一律用隨機產生的測試金鑰。
+2. **不可讓實機上黑板行駛。**實體急停 GP14 在實機上**沒有作用**，原因還沒查出來；另外曾經發生上電後馬達一直轉。測真機只能在**隔離馬達與水泵動力**的狀態下，並且只用 `prepare`（只測距）。
+3. **不可讓閘道自己產生心跳。**心跳只能來自 ROS 端的操作者（`/cleaner/heartbeat`），這是整套安全設計的核心。
+4. **不可移除以下任何一條停車機制**（詳見 README 的安全規則表）：
+   - 「無操作者時拒絕開始」；
+   - 「操作者心跳中斷時停車」；
+   - 「上游斷線時送停止」；
+   - 「停止忙碌超過 0.3 秒就斷開藍牙」。
+
+## 這台電腦已裝好的工具
+
+| 工具 | 路徑或指令 |
+|---|---|
+| Node 24.24 | `C:\Users\andre\AppData\Roaming\fnm\node-versions\v24.24.0\installation\node.exe`（PATH 裡沒有 `node`） |
+| Python 3.12 | `C:\Users\andre\AppData\Local\Programs\Python\Python312\python.exe`（PATH 裡的 `python` 是 Microsoft Store 捷徑，不能用），已裝 bleak 3.1 |
+| 韌體工具鏈 | Pico SDK 2.3.0 `C:\Users\andre\pico-sdk`、Arm GCC 14.2、CMake 4.5、Ninja、WinLibs g++ 16、picotool `C:\Users\andre\pico-tools\picotool` |
+| WSL | 3.0.5，虛擬化已正常（`HypervisorPresent=True`）。2026-12-24 已開始安裝 `Ubuntu-24.04`，用 `wsl -l -v` 確認是否完成 |
+| PowerShell 5.1 | 腳本檔要存成 **UTF-8 with BOM**，否則中文會變亂碼 |
+
+## 已完成並驗證
+
+- `ros2/gateway/cleaner_protocol.py`：BLE 協定（HMAC 簽章、狀態 v4、校正 v2），和網頁的 `app/pico/auto-ble-client.ts` 逐欄位對應。
+- `ros2/gateway/cleaner_gateway.py`：Windows 閘道。有 BLE 模式（bleak）和模擬模式（`--fake`），上游用 TCP 8770 傳送 JSON lines。
+- `ros2/src/cleaner_bridge/cleaner_bridge/core.py`：橋接核心，不依賴 ROS。
+- `ros2/sim/fake-pico.mjs`：模擬 Pico，沿用網頁庫的 `app/pico/demo-link.ts`，並加上挑戰碼和 HMAC 驗證。網頁庫的 `ros2-bridge` 分支已讓 demo-link 輸出原始位元組。
+- `ros2/test/test_bridge_e2e.py`：端對端測試，**18/18 通過**。執行方式：
+  ```powershell
+  & "C:\Users\andre\AppData\Local\Programs\Python\Python312\python.exe" ros2\test\test_bridge_e2e.py --node "C:\Users\andre\AppData\Roaming\fnm\node-versions\v24.24.0\installation\node.exe"
+  ```
+
+## 已寫但未驗證
+
+- `ros2/src/cleaner_interfaces/`（`CleanerStatus.msg`、`CleanerCommand.srv`）
+- `ros2/src/cleaner_bridge/cleaner_bridge/node.py`（rclpy 節點）
+- `ros2/src/cleaner_bridge/launch/bridge.launch.py`
+- `ros2/setup_wsl.sh`
+
+以上都只做過 Python 語法檢查，**從來沒有在 ROS 上建置或執行過**。
+
+## 待辦（依順序，每完成一項就提交並推送到 `ros2-bridge`）
+
+### 1. WSL 安裝 ROS 2 並建置
+
+```powershell
+wsl -l -v                                   # 確認 Ubuntu-24.04 已安裝
+wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_timed_20261216/ros2/setup_wsl.sh
+```
+
+注意事項：
+- `setup_wsl.sh` 用的是 `sudo`；用 root 執行時 `sudo` 仍然存在，可以直接跑。
+- 若要建立一般使用者帳號，請使用者自己執行 `wsl -d Ubuntu-24.04`，並自己設定密碼。
+- 建議把工作區**複製到 WSL 的家目錄**再建置（例如 `cp -r /mnt/c/.../ros2 ~/cleaner_ros2`），避免在 `/mnt/c` 上 `colcon build` 的速度和權限問題。
+
+**驗收**：`colcon build` 成功；`ros2 interface show cleaner_interfaces/msg/CleanerStatus` 有輸出。
+
+### 2. 讓 ROS 節點在模擬模式跑通
+
+1. Windows 端啟動模擬 Pico：
+   ```powershell
+   node.exe ros2\sim\fake-pico.mjs --key <測試金鑰> --port 8771 --speed 10
+   ```
+2. Windows 端啟動閘道：
+   ```powershell
+   python ros2\gateway\cleaner_gateway.py --key <同一把測試金鑰> --fake 127.0.0.1:8771
+   ```
+3. WSL 端啟動橋接：
+   ```bash
+   ros2 launch cleaner_bridge bridge.launch.py
+   ```
+4. 閘道會連 `127.0.0.1:8770`，這需要 Windows 能連到 WSL。如果連不到：在 launch 加 `listen_port`，或在 `node.py` 參數加 `listen_host:=0.0.0.0`，或在 `.wslconfig` 設定 `networkingMode=mirrored`。
+5. 依 README 的範例指令操作（heartbeat、prepare、lock_origin、start、estop）。
+
+**驗收**：`/cleaner/status` 的 `phase` 會變化，最後 `stop_reason_text` 是 `done`；停發 heartbeat 後約 1 秒內停車。
+
+**建議**：寫一個 `ros2/test/test_ros_launch.py`（launch_testing 或 pytest），把上面這個流程自動化。
+
+### 3. 網頁改走 rosbridge（網頁庫的 `ros2-bridge` 分支）
+
+- 在 `app/pico/use-cleaner-ble.ts` 的 `Link` 介面加一種實作 `ros-link.ts`，直接寫 rosbridge v2 的 JSON 協定，不需要新增依賴：
+  - `read()`：回傳最新一筆 `/cleaner/status_raw`（`std_msgs/UInt8MultiArray`），用現有的 `decodeStatus(new DataView(...))` 解碼。
+  - `readCalibration()`：同上，改用 `/cleaner/calibration_raw` 和 `decodeCalibration`。
+  - `send(op, arg)`：`op === 5`（心跳）時改成發布 `/cleaner/heartbeat`；其他指令呼叫服務 `/cleaner/command`，`action` 名稱用 `cleaner_protocol.OPS` 的反查表。
+  - 注意：hook 的 `issue()` 自己會比對序號，所以 `send()` 等服務回覆完成即可。
+- `zigzag-console.tsx` 加一個「透過 ROS 2 連線（ws://localhost:9090）」按鈕。
+- 測試：用 Node 24 的 `node --test`，以假的 WebSocket 物件測 `ros-link.ts`。網頁的 `npm ci` 還沒跑，要先跑。
+
+### 4. 閘道接真的 Pico（需要使用者在場）
+
+- 隔離動力，打開 Windows 藍牙，執行：
+  ```powershell
+  python ros2\gateway\cleaner_gateway.py --key <交接包 private\ble-auto-key.bin>
+  ```
+  只呼叫 `prepare`，確認四向 ToF 有讀值，然後呼叫 `stop`。
+- 確認實際韌體「換新挑戰碼」的時機。看 `pico_motor_bench/pico_ble_status/auto_ble.cpp`：模擬 Pico 是每次寫入後就換。如果韌體的做法不同，`fake-pico.mjs` 要改成和韌體一致。
+
+### 5. 其他
+
+- `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
+- 實體急停修好前，任務只到「隔離動力測試」為止。
+
+## 檔案地圖
+
+見 `ros2/README.md` 最後的「檔案」一節。
