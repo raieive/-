@@ -49,14 +49,14 @@
   & "C:\Users\andre\AppData\Local\Programs\Python\Python312\python.exe" ros2\test\test_bridge_e2e.py --node "C:\Users\andre\AppData\Roaming\fnm\node-versions\v24.24.0\installation\node.exe"
   ```
 
-## 已寫但未驗證
+## 已在 ROS 2 Jazzy 上驗證（2026-12-24 下午）
 
 - `ros2/src/cleaner_interfaces/`（`CleanerStatus.msg`、`CleanerCommand.srv`）
 - `ros2/src/cleaner_bridge/cleaner_bridge/node.py`（rclpy 節點）
 - `ros2/src/cleaner_bridge/launch/bridge.launch.py`
 - `ros2/setup_wsl.sh`
 
-以上都只做過 Python 語法檢查，**從來沒有在 ROS 上建置或執行過**。
+以上都已在 WSL 的 ROS 2 Jazzy 上 `colcon build` 並通過 `run_ros_sim.ps1 -Rosbridge`（ROS 2 14/14、rosbridge 9/9）。**閘道的 BLE 模式仍未接過真的 Pico。**
 
 ## 在另一台電腦（Windows＋WSL）重建環境
 
