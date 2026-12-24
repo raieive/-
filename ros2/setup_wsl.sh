@@ -20,7 +20,9 @@ fi
 sudo apt-get install -y ros-jazzy-rosbridge-server
 
 # build
+set +u   # ROS setup scripts read unset variables
 source /opt/ros/jazzy/setup.bash
+set -u
 cd "$here"
 colcon build --symlink-install
 echo
