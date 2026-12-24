@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>黑板轉向測試｜關鍵畫面</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#e9f4f1;background:#101a1b;font:16px/1.6 "Microsoft JhengHei",sans-serif}h1{font-size:clamp(22px,3vw,34px);margin:.4em 0}small,time{color:#94dcc7;font-variant-numeric:tabular-nums}main{display:grid;grid-template-columns:2.45fr 1fr;gap:18px}video{display:block;width:100%;aspect-ratio:1280/592;background:#050909;border-radius:10px}button{font:inherit;border:1px solid #415555;background:#19292b;color:inherit;padding:8px 12px;border-radius:8px;cursor:pointer;text-align:left}button:hover,button[aria-pressed=true]{border-color:#76eac7;background:#19473d}nav{display:grid;gap:6px}nav button{display:flex;gap:12px;align-items:center}time{min-width:68px}p{color:#b9cdcb}section{min-width:0}#bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px}output{margin-left:auto;font:18px monospace}#note{color:#fff;font-size:17px;border-left:3px solid #76eac7;padding-left:12px}footer{margin-top:22px;border-top:1px solid #415555;font-size:14px}a{color:#96e9d6}@media(max-width:850px){main{grid-template-columns:1fr}}
+.files{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}.files label{background:#19292b;border-radius:8px;padding:10px;max-width:100%}input{display:block;max-width:100%;margin-top:4px}button:disabled{opacity:.45;cursor:default}#state{color:#f6d07b}
+</style>
+<header><small>水洗黑板清潔機器人　／　實機影像分析</small><h1>為什麼到了下框，卻沒完成換行？</h1></header>
+<p>請依編號選取本機的測試影片。檔案只在瀏覽器中播放，不會上傳。尚未選片時，仍可點選時間查看觀察紀錄。</p>
+<div class="files">
+<label>影片 1　有人扶住機身<input type="file" accept="video/mp4" id="clip1"></label>
+<label>影片 2　開頭為控制台<input type="file" accept="video/mp4" id="clip2"></label>
+</div>
+<main><section>
+<div id="state" role="status"></div>
+<video controls muted playsinline preload="metadata"></video>
+<div id="bar"><button id="prev">上一格</button><button id="next">下一格</button><button id="slow">¼ 倍速播放</button><button id="pause">暫停</button><output></output></div>
+<p id="note" aria-live="polite"></p></section>
+<nav aria-label="跳至關鍵畫面"></nav></main>
+<footer><p>以靠近機尾的圓形亮燈與擦布邊緣追蹤轉角。角度為影像估計，沒有同步的感測器或馬達紀錄。</p>
+<p>控制台預設流程為到邊、轉 90°、換行 21 公分、再轉 90°。兩個時間欄位都顯示 1000 ms。影片只能確認機身動作，無法確定每一段實際執行的指令。此頁不連接機器人。</p></footer>
+<script>
+const marks=[
+ [1,11.8,"接近下框","手仍扶住外殼，會影響機身是否能原地旋轉。"],
+ [1,13.3,"停在下框旁","機身仍大致朝下，未見完整轉彎。沒有同步的停止原因紀錄。"],
+ [2,4.1,"啟動前的設定","轉向與換行均為 1000 ms。「上次停止原因」是先前紀錄，不能解釋接下來這次運行。"],
+ [2,16.6,"轉動前的間隙","亮燈靠上，車頭朝下，前端擦布已接近下框。"],
+ [2,17.7,"第一段轉動後","約 1 秒內只轉了約 45°，下角與擦布非常接近下框。此時車頭仍斜向右下。"],
+ [2,18.83,"斜停，未明顯換行","和前一格比較，姿態接近，沒有看到接近一個車寬的橫向移動。"],
+ [2,20.17,"再轉至接近水平","亮燈轉到左邊，車頭朝右。兩段轉動加起來約為一個直角。"],
+ [2,25.5,"最後姿態","機身留在底部，未見轉回朝上並清洗下一行。"]
+];
+const v=document.querySelector("video"),nav=document.querySelector("nav"),out=document.querySelector("output");
+const clips={},state=document.querySelector("#state");
+let current=0,target=0;
+function controls(enabled){
+ document.querySelectorAll("#bar button").forEach(b=>b.disabled=!enabled);
+}
+// 保留本機媒體的暫時網址，換檔時釋放舊網址。切換影片後等中繼資料到齊再定位。
+for(const n of [1,2]){
+ document.querySelector("#clip"+n).onchange=e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  if(clips[n])URL.revokeObjectURL(clips[n]);
+  clips[n]=URL.createObjectURL(file);
+  jump(n===current?marks.findIndex(m=>m[0]===n&&m[1]===target):marks.findIndex(m=>m[0]===n));
+ };
+}
+function seek(t){v.pause();v.currentTime=Math.min(v.duration,Math.max(0,t))}
+function locate(){
+ const ok=v.duration>target;
+ controls(ok);
+ state.textContent=ok?"":"影片比指定時間短，請確認影片編號。";
+ if(ok)seek(target);
+}
+v.onloadedmetadata=locate;
+v.onerror=()=>{controls(false);state.textContent="無法播放，請確認檔案格式。"};
+v.ontimeupdate=()=>{if(v.readyState)out.value="影片 "+current+" · "+v.currentTime.toFixed(2)+" s"};
+function jump(index){
+ const [n,t,title,note]=marks[index];target=t;v.pause();
+ current=n;controls(false);out.value="影片 "+n+" · "+t.toFixed(2)+" s";
+ if(!clips[n]){
+  v.removeAttribute("src");v.load();state.textContent="請選取影片 "+n+"。";
+ }else if(v.src!==clips[n]){
+  state.textContent="載入中…";v.src=clips[n];
+ }else if(v.readyState)locate();
+ document.querySelector("#note").textContent=note;
+ [...nav.children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===index)));
+}
+marks.forEach(([n,t,title],i)=>{const b=document.createElement("button");b.innerHTML="<time>"+n+" · "+t.toFixed(2)+"s</time>"+title;b.onclick=()=>jump(i);nav.appendChild(b)});
+document.querySelector("#prev").onclick=()=>seek(v.currentTime-1001/30000);
+document.querySelector("#next").onclick=()=>seek(v.currentTime+1001/30000);
+document.querySelector("#slow").onclick=()=>{v.playbackRate=.25;v.play()};
+document.querySelector("#pause").onclick=()=>v.pause();
+jump(4);
+</script></html>

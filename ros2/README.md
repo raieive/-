@@ -81,10 +81,12 @@ python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
 
 ## 驗證進度
 
+[黑板轉向測試與影片時間點](../docs/turn-review.md) 記錄了未完成換行的現象。影片分析與下列隔離測距是兩次不同的測試。
+
 - [x] ROS 2 Jazzy 已裝在 WSL Ubuntu-24.04（`/root/cleaner_ros2`），`colcon build` 通過。`powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge`：ROS 2 檢查 14/14、rosbridge 檢查 9/9（2026-12-24，連跑多次穩定）。
 - [x] [網頁走 rosbridge](https://github.com/raieive/-hmi/blob/ros2-bridge/docs/ROS2.md)。已驗證原始狀態、校正解碼、服務回覆與操作者心跳。閘道連線時勿再使用網頁直連藍牙。
 - [x] 對照 `auto_ble.cpp` 修正模擬器的挑戰碼時序。執行 `python ros2/test/test_fake_challenge.py -v` 驗證，Node 24 須在 PATH。
-- [ ] [實機隔離測距](../docs/ros2-isolated-tof.md) 仍待驗證。只能在操作者在場且馬達及水泵已斷電時執行。
+- [ ] [實機隔離測距](../docs/ros2-isolated-tof.md) 已確認 BLE 連線、準備和停止回覆。後方 5 筆均為 65535，四向有限距離尚未通過。只能在操作者在場且馬達及水泵已斷電時執行。
 - [ ] `cleaner_protocol.py` 與網頁 `auto-ble-client.ts` 是同一協定的兩份實作，改協定時兩邊都要改。
 
 ## 檔案

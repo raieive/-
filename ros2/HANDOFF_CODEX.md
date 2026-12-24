@@ -151,7 +151,7 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
 
 ### 4. 閘道接真的 Pico（需要使用者在場）
 
-- 本機已多次掃描，未找到符合自動控制服務的 Pico W。沒有送出實機指令。請保持馬達和水泵動力隔離，確認板子供電與其他藍牙連線已釋放，再用 Windows 單次測試工具呼叫閘道：
+- 2026 年 12 月 24 日已連到唯一符合的 Pico W，`prepare` 與 `stop` 均獲接受，前、左、右有有限距離，後方 5 筆均為 65535，尚待近距離標的重測。詳見 [實機紀錄](../docs/ros2-isolated-tof.md)。下次請重新確認在場、馬達和水泵動力隔離與獨立斷電，再用 Windows 單次測試工具呼叫閘道：
   ```powershell
   python ros2\test\check_isolated_tof.py --isolated --key "<交接包>\private\ble-auto-key.bin"
   ```
@@ -159,6 +159,8 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
 - 已對照 `pico_motor_bench/pico_ble_status/auto_ble.cpp`。模擬 Pico 每次讀取挑戰碼時換新，期限 1.5 秒，單次使用，連線結束即失效。
 
 ### 5. 其他
+
+- 另見 [轉向影片分析與離線對照頁](../docs/turn-review.md)。影片中未完成換行，尚無同步遙測可確認原因，未改動韌體轉向參數。
 
 - `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
 - 實體急停修好前，任務只到「隔離動力測試」為止。
