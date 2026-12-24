@@ -42,7 +42,10 @@ const geometry = defaultGeometry;
 const pico = createDemoPico({ geometry, startHeading: 0 });
 pico.setSpeed(Number(args.speed ?? 1));
 
-let nonce = randomBytes(16);
+// Match auto_ble.cpp: a read issues a single-use challenge on this connection.
+// This deadline uses real elapsed time, independent of simulated driving speed.
+let nonce = null;
+let expiresAt = 0;
 let link = null;                 // the demo's GATT-level session while a central is connected
 let client = null;
 const stats = { connects: 0, writes: 0, rejectedSignatures: 0, executed: {} };
@@ -60,20 +63,26 @@ function place(where) {
 
 function handle(message) {
   if (message.op === "read") {
-    if (message.char === "challenge") return { hex: nonce.toString("hex") };
+    if (message.char === "challenge") {
+      nonce = randomBytes(16);
+      expiresAt = performance.now() + 1500;
+      return { hex: nonce.toString("hex") };
+    }
     if (message.char === "status") return { hex: Buffer.from(link.readStatusBytes()).toString("hex") };
     if (message.char === "calibration") return { hex: Buffer.from(link.readCalibrationBytes()).toString("hex") };
     return { error: "unknown characteristic" };
   }
   if (message.op === "write" && message.char === "control") {
+    stats.writes++;
+    if (typeof message.hex !== "string" || !/^[0-9a-f]{36}$/i.test(message.hex) ||
+        !nonce || performance.now() >= expiresAt) return { error: "write not permitted" };
     const frame = Buffer.from(message.hex, "hex");
     const used = nonce;
-    nonce = randomBytes(16);       // a new challenge after every write blocks replays
-    stats.writes++;
+    nonce = null;                  // consumed before checking the signature
     const mac = createHmac("sha256", key).update(Buffer.concat([used, frame.subarray(0, 2)])).digest();
-    if (frame.length !== 18 || !timingSafeEqual(mac.subarray(0, 16), frame.subarray(2))) {
+    if (!timingSafeEqual(mac.subarray(0, 16), frame.subarray(2))) {
       stats.rejectedSignatures++;
-      return { ok: true };         // like the firmware: the write succeeds but is ignored
+      return { error: "write not permitted" };
     }
     stats.executed[frame[0]] = (stats.executed[frame[0]] ?? 0) + 1;
     link.send(frame[0], frame[1]);
@@ -135,10 +144,11 @@ const server = createServer(async (socket) => {
   const gone = () => {
     if (client !== socket) return;
     client = null;
+    nonce = null;
     pico.drop(false);              // the firmware stops with link_lost when the central disappears
     link = null;
   };
   socket.on("close", gone);
   socket.on("error", gone);
 });
-server.listen(port, "127.0.0.1", () => console.log(`fake-pico listening on 127.0.0.1:${port}`));
+server.listen(port, "127.0.0.1", () => console.log(`fake-pico listening on 127.0.0.1:${server.address().port}`));

@@ -79,12 +79,12 @@ python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
 - rosbridge 會把 `uint8[]`（`/cleaner/status_raw`）轉成 base64 字串，網頁端要先解碼。
 - 橋接每秒至少發布一次 `/cleaner/status`，沒有閘道時 `link_state` 為 `no_gateway`。
 
-## 尚未完成
+## 驗證進度
 
 - [x] ROS 2 Jazzy 已裝在 WSL Ubuntu-24.04（`/root/cleaner_ros2`），`colcon build` 通過。`powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge`：ROS 2 檢查 14/14、rosbridge 檢查 9/9（2026-12-24，連跑多次穩定）。
-- [ ] **閘道的 BLE 模式還沒接過真的 Pico**（模擬模式已測）。先用「只測距」等級的指令（`prepare`）在隔離動力下測。
-- [ ] **網頁改走 rosbridge**：藍牙同時只能連一個裝置，閘道連著時網頁不能直連。計畫是在 `use-cleaner-ble.ts` 加一種 Link：訂閱 `/cleaner/status_raw` 與 `/cleaner/calibration_raw` 用現有 `decodeStatus` 解碼，指令呼叫 `/cleaner/command`，心跳發布到 `/cleaner/heartbeat`。
-- [ ] 模擬 Pico 每次寫入後換新挑戰碼；實際韌體換挑戰碼的時機要對照 `auto_ble.cpp` 確認。
+- [x] [網頁走 rosbridge](https://github.com/raieive/-hmi/blob/ros2-bridge/docs/ROS2.md)。已驗證原始狀態、校正解碼、服務回覆與操作者心跳。閘道連線時勿再使用網頁直連藍牙。
+- [x] 對照 `auto_ble.cpp` 修正模擬器的挑戰碼時序。執行 `python ros2/test/test_fake_challenge.py -v` 驗證，Node 24 須在 PATH。
+- [ ] [實機隔離測距](../docs/ros2-isolated-tof.md) 仍待驗證。只能在操作者在場且馬達及水泵已斷電時執行。
 - [ ] `cleaner_protocol.py` 與網頁 `auto-ble-client.ts` 是同一協定的兩份實作，改協定時兩邊都要改。
 
 ## 檔案
@@ -99,4 +99,6 @@ python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
 | `src/cleaner_bridge/launch/bridge.launch.py` | 啟動橋接與 rosbridge |
 | `sim/fake-pico.mjs` | 模擬 Pico（使用網頁庫 `app/pico/demo-link.ts`） |
 | `test/test_bridge_e2e.py` | 端對端測試 |
+| `test/check_isolated_tof.py` | 單次測距與停止，不接收上游指令 |
+| `test/test_fake_challenge.py` | 模擬挑戰碼與測距流程回歸測試 |
 | `setup_wsl.sh` | WSL 安裝與建置腳本 |

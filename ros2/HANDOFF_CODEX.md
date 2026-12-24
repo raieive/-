@@ -99,7 +99,8 @@
 - 待辦 1、2 **已完成**：WSL 已有 `Ubuntu-24.04`（從驗證過的 `C:\Users\andre\wsl-images\ubuntu-24.04.5-wsl-amd64.wsl` 安裝，以 root 使用，尚未建立一般帳號），ROS 2 Jazzy＋rosbridge 已裝，工作區在 WSL 的 `/root/cleaner_ros2`（從 Windows 的 `ros2/` 複製，修改後要重新複製、去掉 CRLF、`colcon build`）。
 - 一鍵測試：`powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge` → ROS 2 14/14、rosbridge 9/9。
 - 修正：閘道↔橋接加 `welcome` 交握（WSL localhost 轉送的假連線問題）；橋接 1 Hz 保底發布狀態；`setup_wsl.sh` 的 `set -u` 問題。
-- 下一步從 **待辦 3（網頁改走 rosbridge）** 開始。rosbridge 的 `uint8[]` 是 base64 字串，參考 `ros2/test/rosbridge_check.mjs` 的寫法。
+- **待辦 3 已完成**。見 [網頁庫測試與操作](https://github.com/raieive/-hmi/blob/ros2-bridge/docs/ROS2.md)。控制台在本機 39122，使用 rosbridge 9090。已用 Chrome、WSL Jazzy、Windows 閘道與模擬 Pico 驗證。
+- **待辦 4 尚待實機驗收**。已比對韌體並修正模擬挑戰碼，新增隔離測距工具。請先確認在場、動力隔離與獨立斷電，再看 [實機檢查](../docs/ros2-isolated-tof.md)。模擬數據不得當成實機驗收。
 
 ## 待辦（依順序，每完成一項就提交並推送到 `ros2-bridge`）
 
@@ -146,16 +147,16 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
   - `send(op, arg)`：`op === 5`（心跳）時改成發布 `/cleaner/heartbeat`；其他指令呼叫服務 `/cleaner/command`，`action` 名稱用 `cleaner_protocol.OPS` 的反查表。
   - 注意：hook 的 `issue()` 自己會比對序號，所以 `send()` 等服務回覆完成即可。
 - `zigzag-console.tsx` 加一個「透過 ROS 2 連線（ws://localhost:9090）」按鈕。
-- 測試：用 Node 24 的 `node --test`，以假的 WebSocket 物件測 `ros-link.ts`。網頁的 `npm ci` 還沒跑，要先跑。
+- 測試：新環境先執行 `npm ci`，再用 Node 24 的 `node --test test/ros-link.test.mjs` 測試假的 WebSocket 物件。
 
 ### 4. 閘道接真的 Pico（需要使用者在場）
 
-- 隔離動力，打開 Windows 藍牙，執行：
+- 本機已多次掃描，未找到符合自動控制服務的 Pico W。沒有送出實機指令。請保持馬達和水泵動力隔離，確認板子供電與其他藍牙連線已釋放，再用 Windows 單次測試工具呼叫閘道：
   ```powershell
-  python ros2\gateway\cleaner_gateway.py --key <交接包 private\ble-auto-key.bin>
+  python ros2\test\check_isolated_tof.py --isolated --key "<交接包>\private\ble-auto-key.bin"
   ```
-  只呼叫 `prepare`，確認四向 ToF 有讀值，然後呼叫 `stop`。
-- 確認實際韌體「換新挑戰碼」的時機。看 `pico_motor_bench/pico_ble_status/auto_ble.cpp`：模擬 Pico 是每次寫入後就換。如果韌體的做法不同，`fake-pico.mjs` 要改成和韌體一致。
+  此工具使用 `cleaner_gateway.py`，不啟動上游。只呼叫 `prepare`，確認四向 ToF 有讀值，然後呼叫 `stop`。記錄讀值及停止回覆後再更新驗收狀態。
+- 已對照 `pico_motor_bench/pico_ble_status/auto_ble.cpp`。模擬 Pico 每次讀取挑戰碼時換新，期限 1.5 秒，單次使用，連線結束即失效。
 
 ### 5. 其他
 
