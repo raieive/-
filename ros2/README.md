@@ -71,9 +71,15 @@ python ros2\test\test_bridge_e2e.py --node <node.exe 路徑>
 
 模擬 Pico（沿用網頁的 Z 字模擬，含挑戰碼與 HMAC 驗證）、閘道、橋接核心三者真的透過 TCP 串起來，由測試扮演 ROS 操作者。2026-12-24 結果 **18/18 通過**：協定簽章與防重放、無操作者拒絕開始、中央／貼邊／角落三種起點完整 Z 字、急停鎖定與解除、操作者心跳中斷停車、ROS 端斷線停車、藍牙斷線停車且不自動繼續、參數驗證、全程沒有簽章被拒。
 
+## 已知問題與對策
+
+- WSL 在 Windows 端的 localhost 轉送會在 WSL 內程式還沒監聽時就先接受連線，造成「假連線」。閘道與橋接之間因此有 `welcome` 交握，閘道 2 秒內沒收到就重連。
+- rosbridge 會把 `uint8[]`（`/cleaner/status_raw`）轉成 base64 字串，網頁端要先解碼。
+- 橋接每秒至少發布一次 `/cleaner/status`，沒有閘道時 `link_state` 為 `no_gateway`。
+
 ## 尚未完成
 
-- [ ] **ROS 2 本身還沒裝、`node.py` 還沒在 ROS 上跑過**。核心邏輯已測，但 rclpy 外殼、訊息定義、launch 檔只做過語法檢查，裝好後要先 `colcon build` 並用上面的範例指令驗證。
+- [x] ROS 2 Jazzy 已裝在 WSL Ubuntu-24.04（`/root/cleaner_ros2`），`colcon build` 通過。`powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge`：ROS 2 檢查 14/14、rosbridge 檢查 9/9（2026-12-24，連跑多次穩定）。
 - [ ] **閘道的 BLE 模式還沒接過真的 Pico**（模擬模式已測）。先用「只測距」等級的指令（`prepare`）在隔離動力下測。
 - [ ] **網頁改走 rosbridge**：藍牙同時只能連一個裝置，閘道連著時網頁不能直連。計畫是在 `use-cleaner-ble.ts` 加一種 Link：訂閱 `/cleaner/status_raw` 與 `/cleaner/calibration_raw` 用現有 `decodeStatus` 解碼，指令呼叫 `/cleaner/command`，心跳發布到 `/cleaner/heartbeat`。
 - [ ] 模擬 Pico 每次寫入後換新挑戰碼；實際韌體換挑戰碼的時機要對照 `auto_ble.cpp` 確認。

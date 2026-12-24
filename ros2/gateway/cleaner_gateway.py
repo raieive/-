@@ -169,6 +169,15 @@ class Gateway:
             except OSError:
                 await asyncio.sleep(1)
                 continue
+            try:
+                first = json.loads(await asyncio.wait_for(reader.readline(), 2) or b"{}")
+            except (asyncio.TimeoutError, OSError, ValueError):
+                first = {}
+            if first.get("type") != "welcome":
+                # WSL's Windows-side relay accepts before the bridge listens: retry until it answers.
+                writer.close()
+                await asyncio.sleep(1)
+                continue
             log.info("connected to ROS 2 bridge at %s:%s", host, port)
             self.upstream_writer = writer
             self.emit({"type": "hello", "device": self.pico.name, "fake": isinstance(self.pico, TcpPico)})

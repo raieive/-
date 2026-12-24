@@ -58,6 +58,13 @@
 
 以上都只做過 Python 語法檢查，**從來沒有在 ROS 上建置或執行過**。
 
+## 2026-12-24 下午進度更新
+
+- 待辦 1、2 **已完成**：WSL 已有 `Ubuntu-24.04`（從驗證過的 `C:\Users\andre\wsl-images\ubuntu-24.04.5-wsl-amd64.wsl` 安裝，以 root 使用，尚未建立一般帳號），ROS 2 Jazzy＋rosbridge 已裝，工作區在 WSL 的 `/root/cleaner_ros2`（從 Windows 的 `ros2/` 複製，修改後要重新複製、去掉 CRLF、`colcon build`）。
+- 一鍵測試：`powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge` → ROS 2 14/14、rosbridge 9/9。
+- 修正：閘道↔橋接加 `welcome` 交握（WSL localhost 轉送的假連線問題）；橋接 1 Hz 保底發布狀態；`setup_wsl.sh` 的 `set -u` 問題。
+- 下一步從 **待辦 3（網頁改走 rosbridge）** 開始。rosbridge 的 `uint8[]` 是 base64 字串，參考 `ros2/test/rosbridge_check.mjs` 的寫法。
+
 ## 待辦（依順序，每完成一項就提交並推送到 `ros2-bridge`）
 
 ### 1. WSL 安裝 ROS 2 並建置

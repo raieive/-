@@ -47,6 +47,8 @@ class CleanerBridge(Node):
         self.create_subscription(Empty, "/cleaner/heartbeat", lambda _m: self.core.operator_heartbeat(), 10,
                                  callback_group=group)
         self.create_service(CleanerCommand, "/cleaner/command", self.on_command, callback_group=group)
+        # Publish at least 1 Hz so subscribers also see "no_gateway" / "lost" states.
+        self.create_timer(1.0, self.publish_status, callback_group=group)
         self.get_logger().info(f"waiting for the Windows gateway on {host}:{self.core.port}")
 
     def on_command(self, request, response):

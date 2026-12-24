@@ -115,6 +115,9 @@ class BridgeCore:
                 conn.close()            # one gateway (one Pico central) at a time
                 continue
             self._conn = conn
+            # Handshake: the WSL localhost relay on Windows accepts connections even when nothing
+            # listens in WSL yet, so the gateway waits for this line before trusting the link.
+            self._send({"type": "welcome"})
             self.on_event(f"gateway connected from {addr[0]}")
             self._read_loop(conn)
             self._conn = None
