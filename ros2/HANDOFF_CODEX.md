@@ -58,6 +58,42 @@
 
 以上都只做過 Python 語法檢查，**從來沒有在 ROS 上建置或執行過**。
 
+## 在另一台電腦（Windows＋WSL）重建環境
+
+本檔的絕對路徑都是原筆電的，換電腦時依下面步驟，並在腳本參數中改成新路徑。
+
+1. **兩個倉庫的相對位置要對**：`ros2/sim/fake-pico.mjs` 預設在 `<韌體庫>/web-hmi (2)/web-hmi` 找網頁庫。
+   ```powershell
+   git clone -b ros2-bridge https://github.com/raieive/-.git cleaner-firmware
+   git clone -b ros2-bridge https://github.com/raieive/-hmi.git "cleaner-firmware\web-hmi (2)\web-hmi"
+   ```
+   如果放在別的地方，執行前設定 `$env:WEB_HMI_DIR = "<網頁庫路徑>"`。
+2. **Windows 端**：
+   - Node.js 24（例如 `winget install Schniz.fnm` 再 `fnm install 24`）；
+   - Python 3.10 以上，加 `pip install bleak`（只有接真機才需要 bleak）；
+   - 打開藍牙（接真機時才需要）。
+3. **WSL 端**：
+   - 需要 Ubuntu 24.04，ROS 2 Jazzy 只支援 24.04。
+   - 若已有 ROS 2 Jazzy，`setup_wsl.sh` 會跳過安裝，只補裝 rosbridge 並建置。
+   - 執行：
+     ```powershell
+     wsl -d Ubuntu-24.04 -- bash -lc "cp -r '/mnt/<韌體庫的 WSL 路徑>/ros2' ~/cleaner_ros2 && cd ~/cleaner_ros2 && find . -type f -exec sed -i 's/\r$//' {} + && bash setup_wsl.sh"
+     ```
+   - 會用到 `sudo`，需要輸入該 WSL 帳號的密碼。
+4. **執行測試**（參數要換成新電腦的路徑）：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File ros2\test\run_ros_sim.ps1 -Rosbridge `
+     -Node "<node.exe 路徑>" -Python "<python.exe 路徑>" `
+     -Distro Ubuntu-24.04 -WslUser <WSL 使用者> -WslWorkspace /home/<WSL 使用者>/cleaner_ros2
+   ```
+   預期結果：ROS 2 14/14、rosbridge 9/9。
+5. 不用 ROS 的快速測試：
+   ```powershell
+   python ros2\test\test_bridge_e2e.py --node <node.exe>
+   ```
+   預期 18/18。
+6. **每次改了 `ros2/` 的程式**，都要重新複製到 WSL、去掉 CRLF，再 `colcon build --symlink-install`。`run_ros_sim.ps1` 不會自動同步。
+
 ## 2026-12-24 下午進度更新
 
 - 待辦 1、2 **已完成**：WSL 已有 `Ubuntu-24.04`（從驗證過的 `C:\Users\andre\wsl-images\ubuntu-24.04.5-wsl-amd64.wsl` 安裝，以 root 使用，尚未建立一般帳號），ROS 2 Jazzy＋rosbridge 已裝，工作區在 WSL 的 `/root/cleaner_ros2`（從 Windows 的 `ros2/` 複製，修改後要重新複製、去掉 CRLF、`colcon build`）。
