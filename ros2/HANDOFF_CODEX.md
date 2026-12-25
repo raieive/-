@@ -161,6 +161,7 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
 ### 5. 其他
 
 - 另見 [轉向影片分析與離線對照頁](../docs/turn-review.md)。影片中未完成換行，尚無同步遙測可確認原因，未改動韌體轉向參數。
+- **2026-12-25 到邊門檻 120 → 180 mm**（使用者回報 12 cm 太近）。韌體 `TimedCleaningTask::trigger_mm` 與網頁 `triggerMm`（`timed-logic.ts`、`zigzag-task.ts`）已同步，測試的涵蓋範圍改由門檻推算。原地轉時四角餘裕約 137 mm；代價是靠框約 175 mm 寬的帶狀區域車身不會經過。**尚未重新編譯 UF2、未上板驗證**；轉 90° 與換行時間仍未校正。
 
 - `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
 - 實體急停修好前，任務只到「隔離動力測試」為止。
