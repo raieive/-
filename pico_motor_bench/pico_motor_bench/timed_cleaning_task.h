@@ -19,6 +19,9 @@
 // 車頭前緣在中心前 105 mm，前方 180 mm 停車時轉向約有 137 mm 餘裕，可容納前後擦布突出。
 // segment_ms > 0：每行直行滿 segment_ms 也視為一行結束（只清洗部分寬度時使用）。
 // planned：最多清洗的行數（1～64），兩趟合計。
+// 到邊流程每個動作之間停 1 秒（2026-12-27，方便現場觀察）：
+//   直行到邊 → 停 1 秒 → 轉 90° → 停 1 秒重測 → 換行 → 停 1 秒 → 轉 90° → 停 1 秒重測 → 直行。
+//   回程到邊與掉頭也一樣。轉彎與換行的計時從停頓結束後才開始。
 // 噴水：每次開始直行清洗 1 秒後，開 2 秒、關 2 秒循環；轉向、換行、回程與停車時關泵。
 //
 // BLE 指令沿用原編號（auto_ble.cpp 不需修改）：
@@ -41,7 +44,8 @@ class TimedCleaningTask {
  public:
   static constexpr unsigned max_segments = BleCleaningTask::max_segments;
   static constexpr uint16_t trigger_mm = 180;            // 前方 ≤ 180 mm 視為到邊（2026-12-21 由 200 改為 120；2026-12-25 實測 120 太近，改為 180）。
-  static constexpr uint32_t settle_ms = 240;             // 停車後等待新的 ToF 讀值。
+  static constexpr uint32_t pause_ms = 1000;            // 到邊流程每個動作之間停車觀察的時間。
+  static constexpr uint32_t settle_ms = pause_ms;       // 轉彎後停車重測（≥ 240 ms 讓 ToF 更新）。
   static constexpr uint32_t straight_limit_ms = 180000;  // 單行或回程超過 3 分鐘視為異常。
 
   TimedCleaningConfig config{};
@@ -88,6 +92,11 @@ class TimedCleaningTask {
                          bool stopped) {
     using Phase = BleCleaningPhase;
     using Motion = BleCleaningMotion;
+    if (hold_) {  // 動作前停 1 秒，計時從停頓結束後開始。
+      if (now - since_ < pause_ms) return Motion::stop;
+      hold_ = false;
+      since_ = now;
+    }
     const auto elapsed = now - since_;
     switch (phase) {
       case Phase::straight: {
@@ -106,7 +115,7 @@ class TimedCleaningTask {
           }
           turn_right_ = right_mm >= left_mm;  // 轉向空間較大的一側。
         }
-        turn(turn_right_ ? Phase::right : Phase::left, Purpose::first, now);
+        turn(turn_right_ ? Phase::right : Phase::left, Purpose::first, now, true);
         return Motion::stop;
       }
       case Phase::right:
@@ -134,7 +143,7 @@ class TimedCleaningTask {
       case Phase::shift:
         if (!front_mm) break;
         if (front_mm <= trigger_mm || elapsed >= config.shift_ms) {
-          turn(turn_right_ ? Phase::second_right : Phase::second_left, Purpose::second, now);
+          turn(turn_right_ ? Phase::second_right : Phase::second_left, Purpose::second, now, true);
           return Motion::stop;
         }
         return Motion::forward;
@@ -179,11 +188,14 @@ class TimedCleaningTask {
     if (next == BleCleaningPhase::straight) moving_since_ = now;  // 每行重新計算 1 秒噴水延遲。
     phase = next;
     since_ = now;
+    hold_ = false;
   }
 
-  void turn(BleCleaningPhase next, Purpose purpose, uint64_t now) {
+  // pause：從行進中直接轉彎時先停 pause_ms（轉彎後的重測已含停頓，不再重複）。
+  void turn(BleCleaningPhase next, Purpose purpose, uint64_t now, bool pause = false) {
     purpose_ = purpose;
     enter(next, now);
+    hold_ = pause;
   }
 
   // 轉彎停穩後依前方是否淨空決定下一步。
@@ -241,7 +253,7 @@ class TimedCleaningTask {
     // 到邊時往 turn_right_ 側轉，側邊在另一側；掉頭後側邊換邊，因此轉入行要往 !turn_right_ 側。
     // 第二趟第一次到邊的轉向與轉入方向相同，Z 字才會朝出發行推進。
     turn_right_ = !turn_right_;
-    turn(turn_right_ ? Phase::second_right : Phase::second_left, Purpose::enter_row, now);
+    turn(turn_right_ ? Phase::second_right : Phase::second_left, Purpose::enter_row, now, true);
   }
 
   Purpose purpose_ = Purpose::first;
@@ -250,6 +262,7 @@ class TimedCleaningTask {
   unsigned sweep_ = 0;            // 0 = 第一趟，1 = 第二趟。
   bool search_right_ = true;      // 出發轉向尋找淨空方向時的轉向。
   unsigned search_quarters_ = 0;  // 出發轉向已轉的 90° 次數。
+  bool hold_ = false;             // 目前階段開始前的停頓尚未結束。
   uint64_t since_ = 0;
   uint64_t moving_since_ = 0;
 };

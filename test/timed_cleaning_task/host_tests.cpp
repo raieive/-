@@ -97,16 +97,19 @@ void limits() {
   assert(t.start(2, true, 0, 500));
   assert(t.step(180000, 500, 0, 0, false) == Motion::stop && t.phase == Phase::fault);
   assert(t.start(2, true, 0, 120));
-  for (unsigned i = 1; i <= 3; ++i) {
-    assert(t.step(1240 * i - 240, 120, 0, 0, false) == Motion::stop);
-    assert(t.step(1240 * i, 120, 0, 0, true) == Motion::stop);
+  for (unsigned i = 1; i <= 3; ++i) {  // 出發轉向不加停頓：轉 1000 ms，重測停 1000 ms。
+    assert(t.step(2000 * i - 1000, 120, 0, 0, false) == Motion::stop);
+    assert(t.step(2000 * i, 120, 0, 0, true) == Motion::stop);
   }
-  assert(t.phase == Phase::blocked && !t.resume(4000, 0., 120, true));
-  assert(!t.resume(4000, 0., 181, false) && t.resume(4000, 0., 181, true));
+  assert(t.phase == Phase::blocked && !t.resume(6000, 0., 120, true));
+  assert(!t.resume(6000, 0., 181, false) && t.resume(6000, 0., 181, true));
   assert(t.start(3, true, 0, 500));
-  t.step(40, 120, 0, 0, false);
-  t.step(1040, 500, 0, 0, false);
-  t.step(1280, 500, 0, 0, false);
+  t.step(40, 120, 0, 0, false);  // 到邊：先停 1 秒再轉。
+  assert(t.step(1039, 500, 0, 0, false) == Motion::stop);
+  assert(t.step(1040, 500, 0, 0, false) != Motion::stop);
+  t.step(2040, 500, 0, 0, false);
+  assert(t.step(3039, 500, 0, 0, false) == Motion::stop && t.phase != Phase::fault);
+  t.step(3040, 500, 0, 0, false);  // 停頓滿 1 秒仍未確認停車。
   assert(t.phase == Phase::fault);
 }
 }  // namespace
