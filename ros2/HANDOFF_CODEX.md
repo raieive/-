@@ -162,6 +162,7 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
 
 - 另見 [轉向影片分析與離線對照頁](../docs/turn-review.md)。影片中未完成換行，尚無同步遙測可確認原因，未改動韌體轉向參數。
 - **2026-12-25 到邊門檻 120 → 180 mm**（使用者回報 12 cm 太近）。韌體 `TimedCleaningTask::trigger_mm` 與網頁 `triggerMm`（`timed-logic.ts`、`zigzag-task.ts`）已同步，測試的涵蓋範圍改由門檻推算。原地轉時四角餘裕約 137 mm；代價是靠框約 175 mm 寬的帶狀區域車身不會經過。**尚未重新編譯 UF2、未上板驗證**；轉 90° 與換行時間仍未校正。
+- **2026-12-27 急停更正**：機器**沒有實體急停按鈕**，GP14 未接（內部上拉，讀值恆為放開）。「急停沒作用」指的是**網頁急停**（BLE op 7）在行駛中沒讓馬達停。停止路徑：Pico → I²C1（GP2/GP3）→ 馬達板 0x26 寫零；馬達板會維持最後的 PWM。實測：接電池（約 15.1 V）時靜止狀態按網頁急停，`stop_ack=true`、`estop=true`，路徑正常。推測行駛中馬達雜訊卡住 I²C 導致送零失敗；`94a1153` 在送零失敗時解鎖馬達匯流排（9 個 SCL＋STOP、重新初始化）再重送，閒置時每 100 ms 重試。已用 BOOTSEL 燒錄到 P91382C（USB 1200 baud 重開無法使用，只能 BOOTSEL）。**尚未驗證行駛中急停**：需架空、履帶離地，用校正前進時按網頁急停。建議硬體加馬達電源開關。
 - **2026-12-27 到邊每個動作之間停 1 秒**（使用者要求，方便現場觀察）。`TimedCleaningTask::pause_ms = 1000`／網頁 `pauseMs`：行進中到邊先停 1 秒再轉；轉彎後的重測停頓由 240 ms 改為 1 秒；轉彎與換行計時從停頓結束才開始。網頁測試 `at the edges every action is separated by a 1 s stop` 驗證整趟最短停頓。已交叉編譯，**未燒錄、未上板**。
 
 - `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
