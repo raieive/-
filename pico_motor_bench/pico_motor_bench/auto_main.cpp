@@ -211,6 +211,8 @@ bool read_motor_word(uint8_t reg, uint16_t& word) {
   return true;
 }
 
+void recover_bus(i2c_inst_t* bus, unsigned sda, unsigned scl, uint32_t frequency);
+
 void stop_outputs() {
 #ifdef CLEANER_BLE_AUTO
   calib_driving = false;  // 任何停機路徑都會結束校正前進。
@@ -219,6 +221,12 @@ void stop_outputs() {
   if (water) water->limit_pump(now_ms(), false);
   // 馬達雜訊可能讓單次 I²C 寫入失敗；停止指令重試一次，提高送零成功率。
   stop_ack = write_pwm({}) || write_pwm({});
+  if (!stop_ack) {
+    // 2026-12-27：運轉中的雜訊可能把馬達匯流排卡住，之後每次送零都失敗，
+    // 馬達板會一直維持最後的速度。先解開匯流排再重送；主迴圈每 100 ms 會再呼叫本函式。
+    recover_bus(i2c1, config::motor_sda, config::motor_scl, config::bus_hz);
+    stop_ack = write_pwm({}) || write_pwm({});
+  }
 }
 
 #ifdef CLEANER_BLE_AUTO
@@ -284,9 +292,9 @@ void xshut_wait() {
 // 此時所有讀取都會異常，甚至在 XSHUT 全部拉低後仍「看到」0x29 應答（MPU-6050 不受 XSHUT 控制）。
 // 標準解法：把 SCL 改成 GPIO 送最多 9 個時脈讓從端送完該位元組，再送 STOP，最後重新初始化 I²C。
 // 以開汲極方式模擬：輸出低 = 拉低，切成輸入 = 由上拉放開。只在準備或診斷時（停車狀態）呼叫。
-void recover_sensor_bus() {
-  const unsigned sda = config::sensor_sda, scl = config::sensor_scl;
-  i2c_deinit(i2c0);
+// 解開被壓住的 I²C：放開腳位，最多打 9 個 SCL 脈衝，送 STOP 後重新初始化。
+void recover_bus(i2c_inst_t* bus, unsigned sda, unsigned scl, uint32_t frequency) {
+  i2c_deinit(bus);
   for (const unsigned pin : {sda, scl}) {
     gpio_init(pin);
     gpio_pull_up(pin);
@@ -309,11 +317,15 @@ void recover_sensor_bus() {
   sleep_us(5);
   gpio_set_dir(sda, GPIO_IN);
   sleep_us(10);
-  i2c_init(i2c0, config::sensor_bus_hz);
+  i2c_init(bus, frequency);
   gpio_set_function(sda, GPIO_FUNC_I2C);
   gpio_set_function(scl, GPIO_FUNC_I2C);
   gpio_pull_up(sda);
   gpio_pull_up(scl);
+}
+
+void recover_sensor_bus() {
+  recover_bus(i2c0, config::sensor_sda, config::sensor_scl, config::sensor_bus_hz);
   imu_initialized = false;  // 匯流排重設後 IMU 需重新初始化。
 }
 
