@@ -29,6 +29,7 @@ import cleaner_protocol as proto
 
 log = logging.getLogger("gateway")
 RETRY_DELAYS = (1, 2, 3, 5, 8)
+STATUS_REFRESH_S = 0.3  # read status inside a heartbeat when the last one is older than this
 
 
 class PicoLost(Exception):
@@ -210,6 +211,7 @@ class Gateway:
         self.rtt_ms = round((time.perf_counter() - start) * 1000)
         status = proto.decode_status(raw)
         self.status = status
+        self.status_at = time.monotonic()
         self.emit({"type": "status", "raw": raw.hex(), "t": time.time(), **status})
         return status
 
@@ -224,6 +226,10 @@ class Gateway:
         async with self.gatt:
             try:
                 await self.send(proto.OPS["heartbeat"], 1)
+                # 2026-12-28: on slow BLE the 250 ms heartbeats keep the link busy, so the poll loop
+                # never gets a turn and the console sees stale status. Refresh it here when it is old.
+                if time.monotonic() - getattr(self, "status_at", 0.0) > STATUS_REFRESH_S:
+                    await self.read_status()
             except (PicoLost, RuntimeError) as error:
                 log.warning("heartbeat failed: %s", error)
 

@@ -10,7 +10,8 @@
 //   {"id":3,"op":"sim","action":"place","where":"middle"|"edge"|"corner"} / "speed" (value) /
 //     "drop" (simulate a BLE disconnect) / "stats"                     -> {"id":3,"ok":true,...}
 //
-// Usage: node fake-pico.mjs --key <32-byte file> [--port 8771] [--speed 10]
+// Usage: node fake-pico.mjs --key <32-byte file> [--port 8771] [--speed 10] [--latency 80]
+// --latency: delay in ms before each GATT reply, to mimic real Windows BLE round trips.
 import { registerHooks } from "node:module";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -41,6 +42,7 @@ const port = Number(args.port ?? 8771);
 const geometry = defaultGeometry;
 const pico = createDemoPico({ geometry, startHeading: 0 });
 pico.setSpeed(Number(args.speed ?? 1));
+const latencyMs = Math.max(0, Number(args.latency ?? 0));
 
 // Match auto_ble.cpp: a read issues a single-use challenge on this connection.
 // This deadline uses real elapsed time, independent of simulated driving speed.
@@ -138,7 +140,9 @@ const server = createServer(async (socket) => {
         const message = JSON.parse(line);
         try { reply = { id: message.id, ...handle(message) }; } catch (error) { reply = { id: message.id, error: String(error.message ?? error) }; }
       } catch { reply = { error: "bad json" }; }
-      socket.write(JSON.stringify(reply) + "\n");
+      const line_out = JSON.stringify(reply) + "\n";
+      if (latencyMs) setTimeout(() => { if (!socket.destroyed) socket.write(line_out); }, latencyMs);
+      else socket.write(line_out);
     }
   });
   const gone = () => {
