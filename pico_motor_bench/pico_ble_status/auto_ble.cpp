@@ -97,12 +97,12 @@ int auto_ble_write(hci_con_handle_t connection, uint16_t handle, uint16_t transa
   const bool stopping = op == AutoBleOp::stop || op == AutoBleOp::estop;
   const bool valid_argument = op == AutoBleOp::start_segments ? frame[1] >= 1 && frame[1] <= 64 :
       op == AutoBleOp::set_tof_mask ? frame[1] <= 15 :
-      op == AutoBleOp::calib_drive ? frame[1] >= 1 && frame[1] <= 30 :
+      op == AutoBleOp::calib_drive || op == AutoBleOp::calib_reverse ? frame[1] >= 1 && frame[1] <= 30 :
       op == AutoBleOp::set_segment ? true :
       op == AutoBleOp::set_duty ? frame[1] >= 10 && frame[1] <= 100 :
       op >= AutoBleOp::set_turn90 && op <= AutoBleOp::calib_turn_left ? frame[1] >= 1 :
       frame[1] == 1;
-  if (op < AutoBleOp::prepare || op > AutoBleOp::calib_turn_left || !valid_argument ||
+  if (op < AutoBleOp::prepare || op > AutoBleOp::calib_reverse || !valid_argument ||
       (!stopping && (pending.op != AutoBleOp::none || working))) return ATT_ERROR_WRITE_NOT_PERMITTED;
   std::array<uint8_t, 18> payload{};
   std::memcpy(payload.data(), nonce.data(), nonce.size());

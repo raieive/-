@@ -1476,6 +1476,7 @@ void service_bluetooth() {
         break;
       case AutoBleOp::calib_turn_right:
       case AutoBleOp::calib_turn_left:
+      case AutoBleOp::calib_reverse:
 #else
       case AutoBleOp::prepare:
         report_bluetooth(true);
@@ -1494,11 +1495,12 @@ void service_bluetooth() {
 #ifdef CLEANER_TIMED_MODE
         const auto motion = op == AutoBleOp::calib_turn_right ? BleCleaningMotion::right :
             op == AutoBleOp::calib_turn_left ? BleCleaningMotion::left : BleCleaningMotion::forward;
-        const auto pwm = timed_pwm(motion);
+        auto pwm = timed_pwm(motion);
+        if (op == AutoBleOp::calib_reverse) for (auto& value : pwm) value = -value;  // 後退 = 前進反向。
 #else
         const auto pwm = config::bench_drive_duty;
 #endif
-        const uint32_t unit_ms = op == AutoBleOp::calib_drive ? 100 : 20;
+        const uint32_t unit_ms = op == AutoBleOp::calib_drive || op == AutoBleOp::calib_reverse ? 100 : 20;
         stop_outputs();
         if (stop_ack && !latched_input && !diagnostic_tof_mask) {
           stop_ack = false;

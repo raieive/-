@@ -13,7 +13,8 @@ enum class AutoBleOp : uint8_t {
   set_turn180,      // 16 左轉 180° 時間 × 20 ms（1～255）。
   set_duty,         // 17 行駛出力百分比（10～100）。
   calib_turn_right, // 18 測試右轉，參數 × 20 ms（1～255）。
-  calib_turn_left   // 19 測試左轉，參數 × 20 ms（1～255）。
+  calib_turn_left,  // 19 測試左轉，參數 × 20 ms（1～255）。
+  calib_reverse     // 20 測試後退，參數 × 100 ms（1～30）；網頁鍵盤遙控用（2026-12-28）。
 };
 
 struct AutoBleCommand {

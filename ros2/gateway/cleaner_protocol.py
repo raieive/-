@@ -25,7 +25,7 @@ OPS = {
     "prepare": 1, "lock_origin": 2, "heartbeat": 5, "stop": 6, "estop": 7, "reset": 8,
     "start": 9, "resume": 10, "diagnose_front": 11, "set_tof_mask": 12, "calib_drive": 13,
     "set_segment": 14, "set_turn90": 15, "set_shift": 16, "set_duty": 17,
-    "calib_turn_right": 18, "calib_turn_left": 19,
+    "calib_turn_right": 18, "calib_turn_left": 19, "calib_reverse": 20,
 }
 OP_NAMES = {v: k for k, v in OPS.items()}
 MAX_SEGMENTS = 64
@@ -53,7 +53,7 @@ def valid_argument(op: int, arg: int) -> bool:
         return 1 <= arg <= MAX_SEGMENTS
     if op == OPS["set_tof_mask"]:
         return 0 <= arg <= ALL_TOF
-    if op == OPS["calib_drive"]:
+    if op in (OPS["calib_drive"], OPS["calib_reverse"]):
         return 1 <= arg <= MAX_CALIB_DRIVE_TENTHS
     if op == OPS["set_segment"]:
         return 0 <= arg <= 255
