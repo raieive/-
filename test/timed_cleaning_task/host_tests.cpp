@@ -85,11 +85,11 @@ void run(Board b, Phase first, bool trace) {
 }
 
 void limits() {
-  static_assert(TimedCleaningTask::trigger_mm == 180);
+  static_assert(TimedCleaningTask::trigger_mm == 250);
   auto t = configured();
   assert(!t.start(1, false, 0, 500));
   assert(!t.start(0, true, 0, 500) && !t.start(65, true, 0, 500));
-  assert(t.start(1, true, 0, 181));
+  assert(t.start(1, true, 0, 251));
   assert(!t.spray(999) && t.spray(1000) && t.spray(2999) && !t.spray(3000) && t.spray(5000));
   assert(t.step(5040, 120, 0, 0, false) == Motion::stop && t.phase == Phase::complete);
   assert(t.start(2, true, 0, 500));
@@ -102,7 +102,7 @@ void limits() {
     assert(t.step(2000 * i, 120, 0, 0, true) == Motion::stop);
   }
   assert(t.phase == Phase::blocked && !t.resume(6000, 0., 120, true));
-  assert(!t.resume(6000, 0., 181, false) && t.resume(6000, 0., 181, true));
+  assert(!t.resume(6000, 0., 251, false) && t.resume(6000, 0., 251, true));
   assert(t.start(3, true, 0, 500));
   t.step(40, 120, 0, 0, false);  // 到邊：先停 1 秒再轉。
   assert(t.step(1039, 500, 0, 0, false) == Motion::stop);
