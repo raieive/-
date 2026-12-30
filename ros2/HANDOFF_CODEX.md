@@ -165,6 +165,11 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
 - **2026-12-27 急停更正**：機器**沒有實體急停按鈕**，GP14 未接（內部上拉，讀值恆為放開）。「急停沒作用」指的是**網頁急停**（BLE op 7）在行駛中沒讓馬達停。停止路徑：Pico → I²C1（GP2/GP3）→ 馬達板 0x26 寫零；馬達板會維持最後的 PWM。實測：接電池（約 15.1 V）時靜止狀態按網頁急停，`stop_ack=true`、`estop=true`，路徑正常。推測行駛中馬達雜訊卡住 I²C 導致送零失敗；`94a1153` 在送零失敗時解鎖馬達匯流排（9 個 SCL＋STOP、重新初始化）再重送，閒置時每 100 ms 重試。已用 BOOTSEL 燒錄到 P91382C（USB 1200 baud 重開無法使用，只能 BOOTSEL）。**尚未驗證行駛中急停**：需架空、履帶離地，用校正前進時按網頁急停。建議硬體加馬達電源開關。
 - **2026-12-27 到邊每個動作之間停 1 秒**（使用者要求，方便現場觀察）。`TimedCleaningTask::pause_ms = 1000`／網頁 `pauseMs`：行進中到邊先停 1 秒再轉；轉彎後的重測停頓由 240 ms 改為 1 秒；轉彎與換行計時從停頓結束才開始。網頁測試 `at the edges every action is separated by a 1 s stop` 驗證整趟最短停頓。已交叉編譯，**未燒錄、未上板**。
 
+- **2026-12-28 鍵盤遙控＋到邊 250 mm**：網頁「前方 ToF 走勢」下方加 WASD 遙控（每次按住送 0.5 s 的校正動作，放開 0.5 s 內停）。新增 op 20 `calib_reverse`（後退）。到邊門檻 180 → 250 mm。兩者都已燒錄到 P91382C。轉彎是原地差速（一輪前進一輪後退），使用者回報轉彎時有一側不動，原因待查。
+- **2026-12-30 Wi-Fi 控制通道（尚未上板）**：Pico W 以 station 模式加入熱點，TCP 8771 提供與模擬 Pico 相同的一行 JSON 請求，UDP 8772 回應 `CLEANER?` 尋找。驗證直接呼叫 `auto_ble_read/auto_ble_write`（每條 TCP 連線用 0x1000 起的連線代號），所以 HMAC、一次一個控制端、斷線停車（link_lost）都與藍牙相同；3 s 沒有請求或熱點斷線就關閉連線。藍牙保留。
+  - 建置：多加 `-DCLEANER_WIFI_FILE=<兩行檔：熱點名稱、密碼>`（`zigzag-firmware/private/wifi.txt`，不進版控），會改用 `pico_cyw43_arch_lwip_poll`。熱點名稱比對 ASCII 不分大小寫。另開建置資料夾（例如 `build-wifi`）；不加此選項時韌體與原本完全相同。
+  - 閘道：`python cleaner_gateway.py --key ble-auto-key.bin --wifi`（自動尋找）或 `--wifi 172.20.10.5`。iPhone 熱點要開「最大化相容性」（2.4 GHz）。
+  - 測試：`test/wifi_line/host_tests.cpp`（解析器）；閘道對模擬 Pico 的尋找、簽章、錯誤簽章拒絕已手動驗證；e2e 18/18。
 - `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
 - 實體急停修好前，任務只到「隔離動力測試」為止。
 

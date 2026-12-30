@@ -11,12 +11,18 @@
 #elif defined(CLEANER_BLE_AUTO)
 #include "auto_ble.h"
 #include "auto_profile.h"
+#ifdef CLEANER_WIFI
+#include "auto_wifi.h"
+#endif
 #else
 #include "status.h"
 #endif
 
 namespace {
 pico_unique_board_id_t board_id;
+#ifdef CLEANER_WIFI
+char wifi_name[8] = "P000000";  // 與藍牙廣播名稱相同，供 Wi-Fi 尋找回覆使用。
+#endif
 btstack_packet_callback_registration_t events;
 
 // 服務 UUID 以 little-endian 廣播。名稱的後六碼取自同一個 Pico 識別碼。
@@ -104,11 +110,20 @@ bool init_ble_status() {
   events.callback = handle_event;
   hci_add_event_handler(&events);
   hci_power_control(HCI_POWER_ON);
+#ifdef CLEANER_WIFI
+  std::memcpy(wifi_name, advertising + sizeof(advertising) - 7, 7);
+  auto_wifi_init(wifi_name);
+#endif
   return true;
 }
 
 #ifdef CLEANER_BLE_STATUS_EMBEDDED
-void poll_ble_status() { cyw43_arch_poll(); }
+void poll_ble_status() {
+  cyw43_arch_poll();
+#ifdef CLEANER_WIFI
+  auto_wifi_service();
+#endif
+}
 #else
 int main() {
   if (!init_ble_status()) return 1;
