@@ -30,8 +30,8 @@ int main() {
   char text[7]{};
   assert(wifi_line::hex(frame, 3, text) == 6 && std::string_view(text, 6) == "0aff10");
 
-  assert(wifi_line::same_ssid("\xe9\xbb\x83" "iPhone", "\xe9\xbb\x83" "iphone"));
-  assert(!wifi_line::same_ssid("\xe9\xbb\x83" "iPhone", "\xe9\xbb\x84" "iPhone"));
+  assert(wifi_line::same_ssid("\xe7\x9a\x84" "iPhone", "\xe7\x9a\x84" "iphone"));
+  assert(!wifi_line::same_ssid("\xe7\x9a\x84" "iPhone", "\xe7\x9a\x85" "iPhone"));
   assert(!wifi_line::same_ssid("abc", "abcd"));
   std::puts("PASS: wifi line parsing, hex and hotspot name matching");
 }
