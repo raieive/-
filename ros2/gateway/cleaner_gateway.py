@@ -347,6 +347,12 @@ class Gateway:
             return False, "timed out waiting for the Pico"
         except PicoLost as error:
             return False, f"Pico link lost: {error}"
+        except Exception as error:  # 2026-12-30: GATT/Wi-Fi write refused etc. must still answer upstream
+            log.warning("%s failed: %s", action, error)
+            if stopping:
+                await self.pico.disconnect()
+                return False, f"stop failed ({error}); disconnected so the Pico stops"
+            return False, f"rejected: {error}"
         finally:
             if self.gatt.locked():
                 self.gatt.release()
