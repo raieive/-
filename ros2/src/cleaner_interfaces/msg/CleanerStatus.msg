@@ -30,6 +30,8 @@ uint8 tof_error_index
 bool zigzag_firmware
 uint16 battery_mv
 uint8 duty_percent
+bool spray_enabled        # water spray master switch (set_spray)
+bool pump_on              # GP17 pump output is on right now
 uint16 turn90_ms
 uint16 shift_ms
 uint8 stop_reason

@@ -329,7 +329,9 @@ class Gateway:
         try:
             before = await self.read_status()
             if not stopping:
-                if before["busy"] or (before["active"] and action != "resume") or (before["estop"] and action != "reset"):
+                # set_spray（噴水總開關）運轉中與急停時也可切換。
+                if before["busy"] or (before["active"] and action not in ("resume", "set_spray")) or \
+                        (before["estop"] and action not in ("reset", "set_spray")):
                     return False, "Pico is busy, driving or in e-stop"
                 if action == "start" and not (before["prepared"] and before["origin"] and before["calibrated"]
                                               and before["stop_ack"] and before["front_mm"]):

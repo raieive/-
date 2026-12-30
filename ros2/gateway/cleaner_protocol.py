@@ -26,6 +26,7 @@ OPS = {
     "start": 9, "resume": 10, "diagnose_front": 11, "set_tof_mask": 12, "calib_drive": 13,
     "set_segment": 14, "set_turn90": 15, "set_shift": 16, "set_duty": 17,
     "calib_turn_right": 18, "calib_turn_left": 19, "calib_reverse": 20,
+    "set_spray": 21,
 }
 OP_NAMES = {v: k for k, v in OPS.items()}
 MAX_SEGMENTS = 64
@@ -57,6 +58,8 @@ def valid_argument(op: int, arg: int) -> bool:
         return 1 <= arg <= MAX_CALIB_DRIVE_TENTHS
     if op == OPS["set_segment"]:
         return 0 <= arg <= 255
+    if op == OPS["set_spray"]:
+        return arg in (0, 1)
     if op == OPS["set_duty"]:
         return 10 <= arg <= 100
     if op in (OPS["set_turn90"], OPS["set_shift"], OPS["calib_turn_right"], OPS["calib_turn_left"]):
@@ -129,6 +132,7 @@ def decode_calibration(b: bytes) -> dict:
     return {
         "counts_valid": bool(flags & 1), "imu_valid": bool(flags & 2), "battery_valid": bool(flags & 4),
         "driving": bool(flags & 8),
+        "spray_enabled": bool(flags & 16), "pump_on": bool(flags & 32),
         "left": struct.unpack_from("<i", b, 2)[0], "right": struct.unpack_from("<i", b, 6)[0],
         "gyro_dps": [i16(10 + 2 * i) / 100 for i in range(3)],
         "accel_g": [i16(16 + 2 * i) / 1000 for i in range(3)],

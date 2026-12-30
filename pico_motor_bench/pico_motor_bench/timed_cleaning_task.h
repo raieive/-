@@ -22,7 +22,8 @@
 // 到邊流程每個動作之間停 1 秒（2026-12-27，方便現場觀察）：
 //   直行到邊 → 停 1 秒 → 轉 90° → 停 1 秒重測 → 換行 → 停 1 秒 → 轉 90° → 停 1 秒重測 → 直行。
 //   回程到邊與掉頭也一樣。轉彎與換行的計時從停頓結束後才開始。
-// 噴水：每次開始直行清洗 1 秒後，開 2 秒、關 2 秒循環；轉向、換行、回程與停車時關泵。
+// 噴水（2026-12-30）：只在馬達確定在動時噴。每段移動（直行、轉向、換行、回程）一開始就噴，
+//   開 2 秒、關 2 秒循環；停頓、停車時關泵，下一段移動重新從「開」開始。網頁另有噴水總開關（op 21）。
 //
 // BLE 指令沿用原編號（auto_ble.cpp 不需修改）：
 //   15 set_turn90  → turn90_ms（左右轉 90° 共用；掉頭 180° 為兩倍）
@@ -167,10 +168,18 @@ class TimedCleaningTask {
     return true;
   }
 
-  // 開始直行清洗 1 秒後，開 2 秒、關 2 秒。換行前進與回程不噴水。
-  bool spray(uint64_t now, double = 0) const {
-    if (phase != BleCleaningPhase::straight || now < moving_since_ + 1000) return false;
-    return (now - moving_since_ - 1000) % 4000 < 2000;
+  // driving：馬達本週期已確定寫入行駛輸出。從這段移動開始算，開 2 秒、關 2 秒；
+  // driving = false（停頓、停車）時關泵，並讓下一段移動重新從「開」開始。
+  bool pump(uint64_t now, bool driving) {
+    if (!driving) {
+      driving_ = false;
+      return false;
+    }
+    if (!driving_) {
+      driving_ = true;
+      driving_since_ = now;
+    }
+    return (now - driving_since_) % 4000 < 2000;
   }
 
   // 供測試與診斷。
@@ -185,7 +194,6 @@ class TimedCleaningTask {
   enum class Purpose : uint8_t { first, try_opposite, second, reverse, enter_row, start_search };
 
   void enter(BleCleaningPhase next, uint64_t now) {
-    if (next == BleCleaningPhase::straight) moving_since_ = now;  // 每行重新計算 1 秒噴水延遲。
     phase = next;
     since_ = now;
     hold_ = false;
@@ -264,7 +272,8 @@ class TimedCleaningTask {
   unsigned search_quarters_ = 0;  // 出發轉向已轉的 90° 次數。
   bool hold_ = false;             // 目前階段開始前的停頓尚未結束。
   uint64_t since_ = 0;
-  uint64_t moving_since_ = 0;
+  bool driving_ = false;           // 噴水週期：上一週期馬達是否在動。
+  uint64_t driving_since_ = 0;
 };
 
 }  // namespace cleaner

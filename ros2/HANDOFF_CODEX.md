@@ -170,6 +170,8 @@ wsl -d Ubuntu-24.04 -u root -- bash /mnt/c/Users/andre/Downloads/pico_ble_tof_ti
   - 建置：多加 `-DCLEANER_WIFI_FILE=<兩行檔：熱點名稱、密碼>`（`zigzag-firmware/private/wifi.txt`，不進版控），會改用 `pico_cyw43_arch_lwip_poll`。熱點名稱比對 ASCII 不分大小寫。另開建置資料夾（例如 `build-wifi`）；不加此選項時韌體與原本完全相同。
   - 閘道：`python cleaner_gateway.py --key ble-auto-key.bin --wifi`（自動尋找）或 `--wifi 172.20.10.5`。iPhone 熱點要開「最大化相容性」（2.4 GHz）。
   - 測試：`test/wifi_line/host_tests.cpp`（解析器）；閘道對模擬 Pico 的尋找、簽章、錯誤簽章拒絕已手動驗證；e2e 18/18。
+  - 已燒錄並上線：Pico 連上 iPhone 熱點（DHCP 172.20.10.2），閘道 `--wifi` 讀狀態中位數 10 ms。
+- **2026-12-30 水泵與噴水總開關**：GP17 改為馬達確定在動才噴（任何移動，每段一開始就噴，開 2 s 關 2 s）。新增 op 21 `set_spray`（0/1，運轉中與急停時閘道都放行）。`CleanerStatus.msg` 加 `spray_enabled`、`pump_on`（已 `colcon build`）。網頁水泵卡片改讀 Pico 回報並加總開關。e2e 21/21。
 - `cleaner_protocol.py` 和 `auto-ble-client.ts` 是同一個協定的兩份實作。修改協定時兩邊都要改，並重跑 e2e 測試。
 - 實體急停修好前，任務只到「隔離動力測試」為止。
 

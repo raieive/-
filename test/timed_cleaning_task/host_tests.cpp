@@ -62,13 +62,14 @@ void run(Board b, Phase first, bool trace) {
   for (int ms = tick; ms <= 900000 && t.phase != Phase::complete; ms += tick) {
     const int f = b.ray(0), l = left(), r = right();
     const Motion motion = t.step(ms, f, l, r, stopped);
+    const bool pump = t.pump(ms, motion != Motion::stop);
     if (trace) {
       std::printf("T %d %d %d %d %d %d %d %u %u %d\n", ms, f, l, r, int(stopped),
-                  int(motion), int(t.phase), t.completed, t.sweep(), int(t.spray(ms)));
+                  int(motion), int(t.phase), t.completed, t.sweep(), int(pump));
     }
     assert(t.phase != Phase::fault && t.phase != Phase::blocked);
-    if (t.spray(ms)) {
-      assert(t.phase == Phase::straight && motion == Motion::forward);
+    if (pump) {
+      assert(motion != Motion::stop);  // 只在確定移動時噴。
       spray = true;
     }
     if (t.phase == Phase::transit) transit = true;
@@ -90,7 +91,10 @@ void limits() {
   assert(!t.start(1, false, 0, 500));
   assert(!t.start(0, true, 0, 500) && !t.start(65, true, 0, 500));
   assert(t.start(1, true, 0, 251));
-  assert(!t.spray(999) && t.spray(1000) && t.spray(2999) && !t.spray(3000) && t.spray(5000));
+  // 移動一開始就噴：開 2 秒、關 2 秒；停下後關泵，下一段移動重新從「開」開始。
+  assert(!t.pump(0, false) && t.pump(10, true) && t.pump(2009, true) && !t.pump(2010, true) &&
+         !t.pump(4009, true) && t.pump(4010, true) && !t.pump(4100, false) && t.pump(4140, true) &&
+         !t.pump(6140, true));
   assert(t.step(5040, 120, 0, 0, false) == Motion::stop && t.phase == Phase::complete);
   assert(t.start(2, true, 0, 500));
   assert(t.step(40, 0, 0, 0, false) == Motion::stop && t.phase == Phase::fault);

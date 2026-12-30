@@ -89,7 +89,8 @@ def protocol_tests():
     check("protocol: signed frame verifies", proto.verify(nonce, key, frame) and len(frame) == 18)
     check("protocol: wrong key rejected", not proto.verify(nonce, os.urandom(32), frame))
     check("protocol: replayed nonce rejected", not proto.verify(os.urandom(16), key, frame))
-    bad = [(proto.OPS["start"], 0), (proto.OPS["start"], 65), (proto.OPS["set_duty"], 5), (proto.OPS["stop"], 2)]
+    bad = [(proto.OPS["start"], 0), (proto.OPS["start"], 65), (proto.OPS["set_duty"], 5), (proto.OPS["stop"], 2),
+           (proto.OPS["set_spray"], 2)]
     check("protocol: out-of-range arguments refused", all(not proto.valid_argument(o, a) for o, a in bad))
 
 
@@ -153,8 +154,18 @@ def run(node: str):
                   f"{text}; lanes={core.status['segments']} reason={reason} phases={len(phases)}")
 
         # 2. E-stop while driving latches; start refused; reset clears it.
+        #    Before that: the spray master switch toggles while driving and the pump follows motion.
         ok, text = start_cycle(core, sim, "middle")
-        time.sleep(2)
+        check("spray: off by default, pump stays off", ok and not core.calibration["spray_enabled"] and
+              not core.calibration["pump_on"])
+        on, msg = core.command("set_spray", 1)
+        pumped = on and wait(lambda: core.calibration["spray_enabled"] and core.calibration["pump_on"], 4, 0.05)
+        check("spray: switch accepted while driving and the pump runs", bool(pumped), msg)
+        off, msg = core.command("set_spray", 0)
+        check("spray: switch off stops the pump while driving",
+              off and wait(lambda: not core.calibration["spray_enabled"] and not core.calibration["pump_on"], 2, 0.05)
+              and core.status["active"], msg)
+        time.sleep(1)
         accepted, msg = core.command("estop")
         time.sleep(0.3)
         s = core.status

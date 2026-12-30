@@ -91,6 +91,7 @@ class CleanerBridge(Node):
         m.tof_mask, m.tof_error_index = int(s.get("tof_mask", 0)), int(s.get("tof_error_index", 0))
         m.zigzag_firmware = bool(c.get("zigzag"))
         m.battery_mv, m.duty_percent = int(c.get("battery_mv", 0)), int(c.get("duty_percent", 0))
+        m.spray_enabled, m.pump_on = bool(c.get("spray_enabled")), bool(c.get("pump_on"))
         m.turn90_ms, m.shift_ms = int(c.get("turn90_ms", 0)), int(c.get("shift_ms", 0))
         m.stop_reason, m.stop_reason_text = int(c.get("stop_reason", 0)), str(c.get("stop_reason_text", "none"))
         self.status_pub.publish(m)

@@ -14,7 +14,8 @@ enum class AutoBleOp : uint8_t {
   set_duty,         // 17 行駛出力百分比（10～100）。
   calib_turn_right, // 18 測試右轉，參數 × 20 ms（1～255）。
   calib_turn_left,  // 19 測試左轉，參數 × 20 ms（1～255）。
-  calib_reverse     // 20 測試後退，參數 × 100 ms（1～30）；網頁鍵盤遙控用（2026-12-28）。
+  calib_reverse,    // 20 測試後退，參數 × 100 ms（1～30）；網頁鍵盤遙控用（2026-12-28）。
+  set_spray         // 21 噴水總開關：0 = 關、1 = 開；運轉中也接受（2026-12-30）。開機預設關。
 };
 
 struct AutoBleCommand {

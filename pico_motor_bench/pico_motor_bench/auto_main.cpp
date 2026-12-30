@@ -76,6 +76,7 @@ TimedCleaningTask ble_task = [] {
   return initial;
 }();
 unsigned timed_duty_percent = 100;  // 預設全速。
+bool spray_enabled = false;  // 噴水總開關（op 21），開機預設關；關閉時任何情況都不開泵。
 #else
 BleCleaningTask ble_task;
 #endif
@@ -1103,8 +1104,24 @@ void put_i16(unsigned offset, float value) {
   calibration_frame[offset + 1] = static_cast<uint8_t>(raw >> 8);
 }
 
+// bit4 噴水總開關、bit5 水泵輸出中：只是 GPIO 狀態，行駛中也更新，讓網頁看得到水泵即時狀態。
+uint8_t spray_flags(uint8_t flags) {
+#ifdef CLEANER_TIMED_MODE
+  flags = spray_enabled ? (flags | 16) : (flags & ~16);
+  flags = gpio_get_out_level(config::pump_pin) ? (flags | 32) : (flags & ~32);
+#endif
+  return flags;
+}
+
 void update_calibration(uint64_t now) {
-  if (active || now < next_calibration) return;
+  if (active || now < next_calibration) {
+    const auto flags = spray_flags(calibration_frame[1]);
+    if (flags != calibration_frame[1]) {
+      calibration_frame[1] = flags;
+      auto_ble_calibration(calibration_frame);
+    }
+    return;
+  }
   next_calibration = now + 100;
   uint8_t flags = calibration_frame[1] & 2;  // IMU 暫未就緒時保留上一筆。
   std::array<uint32_t, 2> counts{};
@@ -1150,6 +1167,7 @@ void update_calibration(uint64_t now) {
   calibration_frame[22] = static_cast<uint8_t>(battery_mv);
   calibration_frame[23] = static_cast<uint8_t>(battery_mv >> 8);
   if (calib_driving) flags |= 8;  // bit3：校正動作中。
+  flags = spray_flags(flags);
   // v2 擴充：[25] 模式（1 = 舊版 ToF＋時間、2 = ToF＋時間 Z 字），[26] 出力 %，
   // [27] 每行時間上限 × 100 ms，[28..29] 轉 90° ms，[30..31] 換行前進 ms（模式 1 為左轉 180° ms）。
 #ifdef CLEANER_TIMED_MODE
@@ -1356,6 +1374,7 @@ void run_cycle_timed() {
   }
   if (motion == BleCleaningMotion::stop) {
     moving = false;
+    ble_task.pump(now, false);  // 停車：噴水週期下次移動時重新從「開」開始。
     stop_outputs();
     outcome = ble_task.phase == BleCleaningPhase::blocked ? "blocked" : "checking";
     if (!stop_ack) finish("motor_stop_unconfirmed");
@@ -1369,7 +1388,8 @@ void run_cycle_timed() {
     finish("output_interlock");
     return;
   }
-  gpio_put(config::pump_pin, motion == BleCleaningMotion::forward && ble_task.spray(now));
+  // 馬達寫入成功（確定在移動）才噴：開 2 秒、關 2 秒；總開關關閉時不噴。
+  gpio_put(config::pump_pin, ble_task.pump(now, true) && spray_enabled);
 }
 #else
 bool start_ble_task(unsigned segments) {
@@ -1428,6 +1448,12 @@ void service_bluetooth() {
         safety.update(inputs).motion_allowed &&
         ble_task.resume(now, forward_mm, front_distance(data), stop_ack);
     if (accepted) last_heartbeat = now;
+#endif
+#ifdef CLEANER_TIMED_MODE
+  } else if (op == AutoBleOp::set_spray) {  // 總開關運轉中也可切換；關閉立即關泵。
+    spray_enabled = command.argument == 1;
+    if (!spray_enabled) gpio_put(config::pump_pin, false);
+    accepted = true;
 #endif
   } else if (!active && auto_ble_connected() && button_released()) {
     last_heartbeat = now_ms();
